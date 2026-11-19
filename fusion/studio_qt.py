@@ -5,7 +5,6 @@ yet a composited multi-track output preview; unsupported tracks are labelled.
 """
 from __future__ import annotations
 
-import array
 import math
 import os
 from pathlib import Path
@@ -35,6 +34,8 @@ from .phase2 import apply_timeline
 from .project import create_project
 from .profiles import GUEST_SLUG, ProfileManager
 from .studio_model import StudioDocument
+from .waveform import audio_peaks, peaks_for_layer
+from .composition_layers import gain_at
 from .caption_styles import CAPTION_STYLES
 from .director import parse_prompt, render_motion
 
@@ -99,24 +100,10 @@ def format_time(seconds):
 
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
-    exe = required('ffmpeg')
-    result = subprocess.run(
-        [exe, '-hide_banner', '-loglevel', 'error', '-nostdin', '-i', str(source),
-         '-vn', '-ac', '1', '-ar', '2000', '-t', str(limit_seconds),
-         '-f', 's16le', 'pipe:1'], capture_output=True, timeout=35,
-    )
-    if result.returncode:
+    try:
+        return audio_peaks(source, duration=limit_seconds, buckets=buckets)
+    except Exception:
         return []
-    values = array.array('h')
-    values.frombytes(result.stdout[:len(result.stdout) // 2 * 2])
-    if not values:
-        return []
-    count = min(buckets, len(values))
-    step = max(1, math.ceil(len(values) / count))
-    return [
-        min(1.0, max(abs(sample) for sample in values[i:i+step]) / 32768.0)
-        for i in range(0, len(values), step)
-    ]
 
 
 class WaveformWorker(QThread):
@@ -132,6 +119,22 @@ class WaveformWorker(QThread):
         except Exception:
             data = []
         self.finished_wave.emit(data)
+
+
+class LayerWaveformWorker(QThread):
+    finished_layer = Signal(int, object)
+
+    def __init__(self, index, layer):
+        super().__init__()
+        self.index = int(index)
+        self.layer = dict(layer)
+
+    def run(self):
+        try:
+            data = peaks_for_layer(self.layer)
+        except Exception:
+            data = []
+        self.finished_layer.emit(self.index, data)
 
 
 class ExportWorker(QThread):
@@ -190,6 +193,7 @@ class TimelineCanvas(QGraphicsView):
         self.pixels_per_second = 48.0
         self.document = None
         self.waveform = []
+        self.layer_waveforms = {}
         self.thumbnail = None
         self.selected_index = -1
         self.playhead = 0.0
@@ -203,10 +207,25 @@ class TimelineCanvas(QGraphicsView):
         self.selected_index = 0
         self.playhead = 0
         self.waveform = []
+        self.layer_waveforms = {}
         self.redraw()
 
     def set_waveform(self, data):
         self.waveform = data
+        self.redraw()
+
+    def set_layer_waveform(self, index, data):
+        self.layer_waveforms[int(index)] = list(data or [])
+        self.redraw()
+
+    def drop_layer_waveform(self, index):
+        shifted = {}
+        for key, value in self.layer_waveforms.items():
+            if key < index:
+                shifted[key] = value
+            elif key > index:
+                shifted[key - 1] = value
+        self.layer_waveforms = shifted
         self.redraw()
 
     def set_scale(self, value):
@@ -328,6 +347,23 @@ class TimelineCanvas(QGraphicsView):
                 label_item=self._t('♫  '+Path(music['path']).name[:22]+f'  {music["gain"]:.0%}',
                     x+6,y+8,'#EDFFFA',9,True)
                 label_item.setData(1,('audio',layer_index))
+                wave=self.layer_waveforms.get(layer_index)
+                if wave:
+                    n=len(wave)
+                    span=max(0,round(w/3))
+                    if span:
+                        center=y+(self.ROW-12)-12
+                        for k in range(span):
+                            pos=int((k+.5)/span*n)
+                            if 0 <= pos < n:
+                                rel=(k+.5)/span*music['duration']
+                                effective=gain_at(music.get('gain_envelope'),rel,
+                                                  base_gain=music.get('gain',.35))
+                                amp=wave[pos]*min(1.0,effective)
+                                wx=x+(k+.5)/span*w
+                                amplitude=max(1.0,amp*11)
+                                scene.addLine(wx,center-amplitude,wx,center+amplitude,
+                                              QPen(QColor('#3DF5CC'),1.6))
         self._playline = scene.addLine(self.HEAD + self.playhead*self.pixels_per_second, 0,
                                        self.HEAD + self.playhead*self.pixels_per_second, height,
                                        QPen(QColor('#FFCE72'), 2))
@@ -542,6 +578,7 @@ class StudioWindow(QMainWindow):
         self._render = None
         self._motion = None
         self._wave_worker = None
+        self._layer_wave_workers = []
         self._loading = False
         self._preview_rendered = False
         self._render_output = None
@@ -981,9 +1018,23 @@ class StudioWindow(QMainWindow):
                 worker.finished_wave.connect(self.timeline.set_waveform)
                 self._wave_worker=worker
                 worker.start()
+            self._start_layer_waveforms()
             self.statusBar().showMessage('Proyecto cargado · Archivo original protegido',5000)
         except Exception as exc:
             QMessageBox.critical(self,'No se pudo abrir',str(exc))
+
+    def _start_layer_waveform(self, index):
+        if not self.document or not (0 <= index < len(self.document.layers['audio'])):
+            return
+        worker = LayerWaveformWorker(index, self.document.layers['audio'][index])
+        worker.finished_layer.connect(self.timeline.set_layer_waveform)
+        self._layer_wave_workers.append(worker)
+        worker.start()
+
+    def _start_layer_waveforms(self):
+        if self.document:
+            for index in range(len(self.document.layers['audio'])):
+                self._start_layer_waveform(index)
 
     def _source_poster(self):
         """Show an actual frame extracted from this recording, never a fabricated demo."""
@@ -1089,6 +1140,7 @@ class StudioWindow(QMainWindow):
             return
         try:
             self.document.add_audio(source,gain=.35)
+            self._start_layer_waveform(len(self.document.layers['audio'])-1)
             self.timeline.redraw()
             self._refresh()
         except Exception as exc:
@@ -1101,6 +1153,8 @@ class StudioWindow(QMainWindow):
         kind,index=item.data(Qt.ItemDataRole.UserRole)
         try:
             self.document.remove_layer(kind,index)
+            if kind=='audio':
+                self.timeline.drop_layer_waveform(index)
             self.timeline.redraw()
             self._refresh()
         except Exception as exc:
@@ -1140,6 +1194,8 @@ class StudioWindow(QMainWindow):
         try:
             self.document.update_layer(kind,index,
                 **{key:control.value() for key,control in inputs.items()})
+            if kind=='audio':
+                self._start_layer_waveform(index)
             self.timeline.redraw()
             self._refresh()
         except Exception as exc:

@@ -20,7 +20,7 @@ Editor audiovisual Windows de nivel profesional. El sistema aún NO es equivalen
 ## Límites confirmados
 - Envolvente de ganancia A3 (pieza minero-programador-estudios `fusion-a3-gain-envelope`, 19 nov 2026): cada pista de música admite `gain_envelope` con 2–32 keyframes (t desde el inicio de la capa, ganancia 0–2, interpolación lineal) que el render aplica de verdad vía `volume=…:eval=frame`; un fade es una envolvente desde 0. Sin envolvente, la ganancia fija anterior no cambia.
 - Todavía no admite varios videos independientes en V1/V2, transiciones complejas entre archivos diferentes ni keyframes de efecto.
-- No hay formas de onda por pista A3 individual ni mezcla de audio de nivel DAW.
+- Ondas reales por pista A3 (pieza minero-programador-estudios `fusion-a3-waveform`, 19 nov 2026): cada pista de música decodifica su propio fragmento (source_start/duración) con FFmpeg vía `fusion/waveform.py` y el timeline Qt la dibuja dentro de su bloque, con la amplitud escalada por la ganancia efectiva (fija o envolvente). Sin mezcla de audio de nivel DAW todavía.
 - Vista compuesta disponible después de renderizar, NO en vivo.
 - Detección multimodal IA de escenas de Free Fire, motion tracking, máscara y composición 3D pendientes.
 - Solo archivos locales; el repositorio de GitHub es público. No subir grabaciones, datos personales ni claves al código.

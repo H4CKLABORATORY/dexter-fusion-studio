@@ -18,6 +18,7 @@ Editor audiovisual Windows de nivel profesional. El sistema aún NO es equivalen
 - Pruebas sintéticas que confirman cambios en píxeles y presencia de tonos audio separados.
 
 ## Límites confirmados
+- Envolvente de ganancia A3 (pieza minero-programador-estudios `fusion-a3-gain-envelope`, 19 nov 2026): cada pista de música admite `gain_envelope` con 2–32 keyframes (t desde el inicio de la capa, ganancia 0–2, interpolación lineal) que el render aplica de verdad vía `volume=…:eval=frame`; un fade es una envolvente desde 0. Sin envolvente, la ganancia fija anterior no cambia.
 - Todavía no admite varios videos independientes en V1/V2, transiciones complejas entre archivos diferentes ni keyframes de efecto.
 - No hay formas de onda por pista A3 individual ni mezcla de audio de nivel DAW.
 - Vista compuesta disponible después de renderizar, NO en vivo.

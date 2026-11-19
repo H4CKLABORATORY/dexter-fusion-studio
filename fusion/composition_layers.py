@@ -38,6 +38,61 @@ def _file(path, suffixes, kind):
     return str(source)
 
 
+
+def _validate_gain_envelope(raw, length):
+    """Canonicalize an A3 gain envelope: >=2 keyframes, first at t=0.
+
+    Each keyframe is {'t': seconds from the layer start, 'gain': 0-2}.
+    Times must be strictly increasing and inside the layer duration.
+    Envelope gains are absolute: they replace the fixed gain over time
+    (a fade is an envelope from 0 to the target gain).
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise ValueError('La envolvente de ganancia requiere al menos 2 keyframes.')
+    if len(raw) > 32:
+        raise ValueError('La envolvente de ganancia admite hasta 32 keyframes.')
+    result = []
+    previous = None
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError('Keyframe de ganancia invalido.')
+        t = _real(item.get('t'), 'Tiempo de keyframe', 0, length)
+        gain = _real(item.get('gain'), 'Ganancia de keyframe', 0, 2)
+        if previous is not None and t <= previous:
+            raise ValueError('Los keyframes de ganancia deben crecer en tiempo.')
+        previous = t
+        result.append({'t': t, 'gain': gain})
+    if result[0]['t'] != 0:
+        raise ValueError('El primer keyframe de ganancia debe estar en t=0.')
+    return result
+
+
+def gain_at(envelope, t, base_gain=.35):
+    """Gain at time t (seconds from layer start); base_gain without envelope."""
+    if not envelope:
+        return base_gain
+    if t <= envelope[0]['t']:
+        return envelope[0]['gain']
+    for first, second in zip(envelope, envelope[1:]):
+        if t <= second['t']:
+            span = second['t'] - first['t']
+            frac = 0 if span <= 0 else (t - first['t']) / span
+            return round(first['gain'] + (second['gain'] - first['gain']) * frac, 4)
+    return envelope[-1]['gain']
+
+
+def gain_envelope_expression(envelope):
+    """FFmpeg volume expression (piecewise-linear in t) for an envelope."""
+    expr = f"{envelope[-1]['gain']:.4f}"
+    for first, second in reversed(list(zip(envelope, envelope[1:]))):
+        span = second['t'] - first['t']
+        segment = (f"({first['gain']:.4f}+({second['gain']:.4f}-{first['gain']:.4f})"
+                   f"*(t-{first['t']:.4f})/{span:.4f})")
+        expr = f"if(lt(t,{second['t']:.4f}),{segment},{expr})"
+    return expr
+
 def audio_length(path):
     """Get audio duration and require a real audio stream; no video needed."""
     output = run([
@@ -93,13 +148,24 @@ def validate_layers(layers, duration):
             raise ValueError('La música no puede continuar fuera de la composición.')
         if source_start + length > audio_length(path) + .05:
             raise ValueError('El archivo de música es demasiado corto para el fragmento.')
-        result['audio'].append({
+        entry = {
             'path': path, 'start': start,
             'source_start': source_start, 'duration': length,
             'gain': _real(raw.get('gain', .35), 'Ganancia musical', 0, 2),
-        })
+        }
+        envelope = _validate_gain_envelope(raw.get('gain_envelope'), length)
+        if envelope is not None:
+            entry['gain_envelope'] = envelope
+        result['audio'].append(entry)
     return result
 
+
+
+def _volume_filter(item):
+    envelope = item.get('gain_envelope')
+    if envelope:
+        return f"volume='{gain_envelope_expression(envelope)}':eval=frame"
+    return f"volume={item['gain']:.4f}"
 
 def compose_layers(cmd, filters, current_video, current_audio, *, first_input, layers, width, height):
     """Append actual file inputs and FFmpeg filter nodes.
@@ -138,7 +204,7 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
             f'[{slot}:a]atrim=start={item["source_start"]:.4f}:'
             f'duration={item["duration"]:.4f},'
             f'asetpts=PTS-STARTPTS,aresample=48000,'
-            f'aformat=channel_layouts=stereo,volume={item["gain"]:.4f},'
+            f'aformat=channel_layouts=stereo,{_volume_filter(item)},'
             f'adelay={delay_ms}:all=1[atrack{index}]'
         )
         audio_nodes.append(f'[atrack{index}]')

@@ -35,6 +35,7 @@ from .project import create_project
 from .profiles import GUEST_SLUG, ProfileManager
 from .studio_model import StudioDocument
 from .waveform import audio_peaks, peaks_for_layer
+from .audio_meters import classify_db, db_to_fraction, levels_for_layer, summarize_levels
 from .composition_layers import gain_at
 from .caption_styles import CAPTION_STYLES
 from .director import parse_prompt, render_motion
@@ -137,6 +138,22 @@ class LayerWaveformWorker(QThread):
         self.finished_layer.emit(self.index, data)
 
 
+class LayerMeterWorker(QThread):
+    finished_meter = Signal(int, object)
+
+    def __init__(self, index, layer):
+        super().__init__()
+        self.index = int(index)
+        self.layer = dict(layer)
+
+    def run(self):
+        try:
+            data = levels_for_layer(self.layer)
+        except Exception:
+            data = []
+        self.finished_meter.emit(self.index, data)
+
+
 class ExportWorker(QThread):
     completed = Signal(str)
     failed = Signal(str)
@@ -194,6 +211,7 @@ class TimelineCanvas(QGraphicsView):
         self.document = None
         self.waveform = []
         self.layer_waveforms = {}
+        self.layer_meters = {}
         self.thumbnail = None
         self.selected_index = -1
         self.playhead = 0.0
@@ -208,6 +226,7 @@ class TimelineCanvas(QGraphicsView):
         self.playhead = 0
         self.waveform = []
         self.layer_waveforms = {}
+        self.layer_meters = {}
         self.redraw()
 
     def set_waveform(self, data):
@@ -226,6 +245,20 @@ class TimelineCanvas(QGraphicsView):
             elif key > index:
                 shifted[key - 1] = value
         self.layer_waveforms = shifted
+        self.redraw()
+
+    def set_layer_meter(self, index, data):
+        self.layer_meters[int(index)] = list(data or [])
+        self.redraw()
+
+    def drop_layer_meter(self, index):
+        shifted = {}
+        for key, value in self.layer_meters.items():
+            if key < index:
+                shifted[key] = value
+            elif key > index:
+                shifted[key - 1] = value
+        self.layer_meters = shifted
         self.redraw()
 
     def set_scale(self, value):
@@ -364,6 +397,18 @@ class TimelineCanvas(QGraphicsView):
                                 amplitude=max(1.0,amp*11)
                                 scene.addLine(wx,center-amplitude,wx,center+amplitude,
                                               QPen(QColor('#3DF5CC'),1.6))
+                meter=self.layer_meters.get(layer_index)
+                if meter:
+                    summary=summarize_levels(meter)
+                    frac=db_to_fraction(summary['peak_db'])
+                    bar_y=y+(self.ROW-12)-5
+                    scene.addRect(x,bar_y,max(2.0,w),3,QPen(Qt.PenStyle.NoPen),QBrush(QColor('#263449')))
+                    if frac>0:
+                        zone=classify_db(summary['peak_db'])
+                        color={'red':'#FF5A5A','yellow':'#FFCE72','green':'#2ECC71','silence':'#64758E'}[zone]
+                        if summary['clipped']:
+                            color='#FF5A5A'
+                        scene.addRect(x,bar_y,max(2.0,w*frac),3,QPen(Qt.PenStyle.NoPen),QBrush(QColor(color)))
         self._playline = scene.addLine(self.HEAD + self.playhead*self.pixels_per_second, 0,
                                        self.HEAD + self.playhead*self.pixels_per_second, height,
                                        QPen(QColor('#FFCE72'), 2))
@@ -579,6 +624,7 @@ class StudioWindow(QMainWindow):
         self._motion = None
         self._wave_worker = None
         self._layer_wave_workers = []
+        self._layer_meter_workers = []
         self._loading = False
         self._preview_rendered = False
         self._render_output = None
@@ -1030,6 +1076,10 @@ class StudioWindow(QMainWindow):
         worker.finished_layer.connect(self.timeline.set_layer_waveform)
         self._layer_wave_workers.append(worker)
         worker.start()
+        meter_worker = LayerMeterWorker(index, self.document.layers['audio'][index])
+        meter_worker.finished_meter.connect(self.timeline.set_layer_meter)
+        self._layer_meter_workers.append(meter_worker)
+        meter_worker.start()
 
     def _start_layer_waveforms(self):
         if self.document:
@@ -1155,6 +1205,7 @@ class StudioWindow(QMainWindow):
             self.document.remove_layer(kind,index)
             if kind=='audio':
                 self.timeline.drop_layer_waveform(index)
+                self.timeline.drop_layer_meter(index)
             self.timeline.redraw()
             self._refresh()
         except Exception as exc:

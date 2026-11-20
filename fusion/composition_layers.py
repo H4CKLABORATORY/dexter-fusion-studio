@@ -150,12 +150,113 @@ def pan_gains(pan):
 
 
 def pan_filter(item):
-    """FFmpeg pan filter for a validated A3 layer; '' at center."""
+    """FFmpeg pan filter for a validated A3 layer; '' at center.
+
+    A layer with a pan envelope returns '' here: the envelope is a
+    per-frame chain built by pan_envelope_filters in compose_layers
+    and replaces the static pan entirely.
+    """
+    if item.get('pan_envelope'):
+        return ''
     pan = item.get('pan') or 0
     if pan == 0:
         return ''
     left, right = pan_gains(pan)
     return f'pan=stereo|c0={left:.4f}*c0|c1={right:.4f}*c1'
+
+
+def _validate_pan_envelope(raw, length):
+    """Canonicalize an A3 pan envelope: >=2 keyframes, first at t=0.
+
+    Each keyframe is {'t': seconds from the layer start, 'pan': -1..1}.
+    Times must be strictly increasing and inside the layer duration.
+    Envelope pans are absolute over time: they replace the fixed pan
+    (a left-to-right sweep is an envelope from -1 to 1).
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise ValueError('La envolvente de panorámica requiere al menos 2 keyframes.')
+    if len(raw) > 32:
+        raise ValueError('La envolvente de panorámica admite hasta 32 keyframes.')
+    result = []
+    previous = None
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError('Keyframe de panorámica inválido.')
+        t = _real(item.get('t'), 'Tiempo de keyframe', 0, length)
+        pan = _real(item.get('pan'), 'Panorámica de keyframe', -1, 1)
+        if previous is not None and t <= previous:
+            raise ValueError('Los keyframes de panorámica deben crecer en tiempo.')
+        previous = t
+        result.append({'t': t, 'pan': pan})
+    if result[0]['t'] != 0:
+        raise ValueError('El primer keyframe de panorámica debe estar en t=0.')
+    return result
+
+
+def pan_at(envelope, t, base_pan=0):
+    """Pan at time t (seconds from layer start); base_pan without envelope."""
+    if not envelope:
+        return base_pan
+    if t <= envelope[0]['t']:
+        return envelope[0]['pan']
+    for first, second in zip(envelope, envelope[1:]):
+        if t <= second['t']:
+            span = second['t'] - first['t']
+            frac = 0 if span <= 0 else (t - first['t']) / span
+            return round(first['pan'] + (second['pan'] - first['pan']) * frac, 4)
+    return envelope[-1]['pan']
+
+
+def layer_pan_at(layer, t):
+    """Effective pan of a validated A3 layer at time t.
+
+    The envelope wins over the static pan, exactly as in the render.
+    """
+    return pan_at(layer.get('pan_envelope'), t,
+                  base_pan=layer.get('pan', 0))
+
+
+def pan_envelope_expression(envelope):
+    """FFmpeg expression (piecewise-linear in t) for an envelope's pan."""
+    expr = f"{envelope[-1]['pan']:.4f}"
+    for first, second in reversed(list(zip(envelope, envelope[1:]))):
+        span = second['t'] - first['t']
+        segment = (f"({first['pan']:.4f}+({second['pan']:.4f}-{first['pan']:.4f})"
+                   f"*(t-{first['t']:.4f})/{span:.4f})")
+        expr = f"if(lt(t,{second['t']:.4f}),{segment},{expr})"
+    return expr
+
+
+def pan_envelope_expressions(envelope):
+    """(left, right) FFmpeg gain expressions for a pan envelope.
+
+    Applies the same balance law as pan_gains to the time-varying pan:
+    left = 1-max(0,pan(t)), right = 1-max(0,-pan(t)); at pan(t)=0 both
+    expressions are exactly 1.
+    """
+    pan_expr = pan_envelope_expression(envelope)
+    return (f'(1-max(0,{pan_expr}))', f'(1-max(0,-({pan_expr})))')
+
+
+def pan_envelope_filters(item, index, source_label, delay_ms):
+    """Filter fragments that render one A3 layer's pan envelope.
+
+    The static `pan` filter cannot vary over time, so the stereo pair
+    is split, each channel gets its own balance-law gain as a
+    per-frame volume expression, and the pair is joined back before
+    the layer delay. Fragments end at [atrack<index>].
+    """
+    left_expr, right_expr = pan_envelope_expressions(item['pan_envelope'])
+    return [
+        f'{source_label}channelsplit=channel_layout=stereo'
+        f'[apl{index}][apr{index}]',
+        f"[apl{index}]volume='{left_expr}':eval=frame[aplv{index}]",
+        f"[apr{index}]volume='{right_expr}':eval=frame[aprv{index}]",
+        f'[aplv{index}][aprv{index}]join=inputs=2:channel_layout=stereo,'
+        f'adelay={delay_ms}:all=1[atrack{index}]',
+    ]
 
 
 def _curve_shape(curve, progress):
@@ -309,6 +410,9 @@ def validate_layers(layers, duration):
         envelope = _validate_gain_envelope(raw.get('gain_envelope'), length)
         if envelope is not None:
             entry['gain_envelope'] = envelope
+        pan_envelope = _validate_pan_envelope(raw.get('pan_envelope'), length)
+        if pan_envelope is not None:
+            entry['pan_envelope'] = pan_envelope
         result['audio'].append(entry)
     return result
 
@@ -365,15 +469,23 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
     for index, item in enumerate(audio_layers):
         slot = idx + len(image_layers) + index
         delay_ms = round(item['start']*1000)
-        pan_node = pan_filter(item)
-        pan_segment = f'{pan_node},' if pan_node else ''
-        filters.append(
+        base_chain = (
             f'[{slot}:a]atrim=start={item["source_start"]:.4f}:'
             f'duration={item["duration"]:.4f},'
             f'asetpts=PTS-STARTPTS,aresample=48000,'
-            f'aformat=channel_layouts=stereo,{_volume_filter(item)},'
-            f'{pan_segment}adelay={delay_ms}:all=1[atrack{index}]'
+            f'aformat=channel_layouts=stereo,{_volume_filter(item)}'
         )
+        if item.get('pan_envelope'):
+            filters.append(f'{base_chain}[apre{index}]')
+            filters.extend(pan_envelope_filters(
+                item, index, f'[apre{index}]', delay_ms))
+        else:
+            pan_node = pan_filter(item)
+            pan_segment = f'{pan_node},' if pan_node else ''
+            filters.append(
+                f'{base_chain},{pan_segment}adelay={delay_ms}:all=1'
+                f'[atrack{index}]'
+            )
         audio_nodes.append(f'[atrack{index}]')
     if audio_layers:
         filters.append(

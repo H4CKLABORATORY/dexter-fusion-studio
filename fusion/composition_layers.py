@@ -128,6 +128,36 @@ def _validate_fade_curves(raw_in, raw_out):
     return result[0], result[1]
 
 
+def _validate_pan(raw):
+    """Canonicalize A3 stereo pan: -1 (left) .. 0 (center) .. 1 (right).
+
+    Center is the default and old projects receive it on load; an
+    out-of-range pan is rejected before any render instead of being
+    silently clamped.
+    """
+    return _real(0 if raw is None else raw, 'Panorámica', -1, 1)
+
+
+def pan_gains(pan):
+    """(left, right) channel gains for a balance-law pan -1..1.
+
+    Balance law (not constant-power): center keeps both channels at
+    exactly 1.0, so pan=0 is identical to the pre-pan render; a hard
+    pan silences the opposite channel completely.
+    """
+    value = _real(pan, 'Panorámica', -1, 1)
+    return (round(1 - max(0.0, value), 4), round(1 - max(0.0, -value), 4))
+
+
+def pan_filter(item):
+    """FFmpeg pan filter for a validated A3 layer; '' at center."""
+    pan = item.get('pan') or 0
+    if pan == 0:
+        return ''
+    left, right = pan_gains(pan)
+    return f'pan=stereo|c0={left:.4f}*c0|c1={right:.4f}*c1'
+
+
 def _curve_shape(curve, progress):
     """Shape a 0..1 ramp progress through a named fade curve."""
     p = max(0.0, min(1.0, progress))
@@ -267,12 +297,14 @@ def validate_layers(layers, duration):
             raw.get('fade_in'), raw.get('fade_out'), length)
         fade_in_curve, fade_out_curve = _validate_fade_curves(
             raw.get('fade_in_curve'), raw.get('fade_out_curve'))
+        pan = _validate_pan(raw.get('pan'))
         entry = {
             'path': path, 'start': start,
             'source_start': source_start, 'duration': length,
             'gain': _real(raw.get('gain', .35), 'Ganancia musical', 0, 2),
             'fade_in': fade_in, 'fade_out': fade_out,
             'fade_in_curve': fade_in_curve, 'fade_out_curve': fade_out_curve,
+            'pan': pan,
         }
         envelope = _validate_gain_envelope(raw.get('gain_envelope'), length)
         if envelope is not None:
@@ -333,12 +365,14 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
     for index, item in enumerate(audio_layers):
         slot = idx + len(image_layers) + index
         delay_ms = round(item['start']*1000)
+        pan_node = pan_filter(item)
+        pan_segment = f'{pan_node},' if pan_node else ''
         filters.append(
             f'[{slot}:a]atrim=start={item["source_start"]:.4f}:'
             f'duration={item["duration"]:.4f},'
             f'asetpts=PTS-STARTPTS,aresample=48000,'
             f'aformat=channel_layouts=stereo,{_volume_filter(item)},'
-            f'adelay={delay_ms}:all=1[atrack{index}]'
+            f'{pan_segment}adelay={delay_ms}:all=1[atrack{index}]'
         )
         audio_nodes.append(f'[atrack{index}]')
     if audio_layers:

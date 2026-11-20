@@ -16,7 +16,7 @@ import math
 import subprocess
 from pathlib import Path
 
-from .composition_layers import gain_at
+from .composition_layers import gain_at, layer_gain_at
 from .media import required
 
 MIN_WINDOWS = 1
@@ -181,7 +181,8 @@ def levels_for_layer(layer, *, windows=48):
 
     The fragment is the layer's own slice (path/source_start/duration);
     each window is scaled by the effective gain at its centre (fixed
-    gain or gain envelope, via gain_at), so the meter shows what the
+    gain or gain envelope, times the fade factor, via layer_gain_at),
+    so the meter shows what the
     render will actually emit — a gain above the headroom reports
     peak > 1 and clipped, it is not silently capped.
     """
@@ -204,8 +205,7 @@ def levels_for_layer(layer, *, windows=48):
     result = []
     for index, entry in enumerate(raw):
         rel = (index + 0.5) / len(raw) * length
-        effective = gain_at(layer.get('gain_envelope'), rel,
-                            base_gain=layer.get('gain', .35))
+        effective = layer_gain_at(layer, rel)
         peak = entry['peak'] * effective
         rms = entry['rms'] * effective
         result.append({

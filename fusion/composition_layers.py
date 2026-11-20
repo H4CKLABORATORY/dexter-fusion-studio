@@ -93,6 +93,65 @@ def gain_envelope_expression(envelope):
         expr = f"if(lt(t,{second['t']:.4f}),{segment},{expr})"
     return expr
 
+def _validate_fades(raw_in, raw_out, length):
+    """Canonicalize A3 fade_in/fade_out seconds for one layer.
+
+    Both default to 0 (no fade). Each must lie in 0..length and their
+    sum must not exceed the layer duration: a fade longer than the
+    layer, or fades that overlap past each other, are rejected before
+    any render instead of being silently clamped.
+    """
+    fade_in = _real(0 if raw_in is None else raw_in, 'Fade de entrada', 0, length)
+    fade_out = _real(0 if raw_out is None else raw_out, 'Fade de salida', 0, length)
+    if fade_in + fade_out > length + 1e-9:
+        raise ValueError('La suma de fades no puede superar la duración de la pista.')
+    return fade_in, fade_out
+
+
+def fade_factor_at(fade_in, fade_out, duration, t):
+    """Fade multiplier 0..1 at time t (seconds from the layer start).
+
+    Linear ramps: 0 -> 1 over fade_in at the head, 1 -> 0 over
+    fade_out at the tail; with both, the smaller factor wins.
+    """
+    factor = 1.0
+    if fade_in and fade_in > 0:
+        factor = min(factor, max(0.0, min(1.0, t / fade_in)))
+    if fade_out and fade_out > 0:
+        factor = min(factor, max(0.0, min(1.0, (duration - t) / fade_out)))
+    return round(factor, 4)
+
+
+def layer_gain_at(layer, t):
+    """Effective gain of a validated A3 layer at time t.
+
+    Fixed gain or gain envelope (via gain_at) multiplied by the fade
+    factor, so waveform, meters and render all agree on the level.
+    """
+    base = gain_at(layer.get('gain_envelope'), t,
+                   base_gain=layer.get('gain', .35))
+    duration = layer.get('duration')
+    if not duration:
+        return base
+    return round(base * fade_factor_at(layer.get('fade_in') or 0,
+                                       layer.get('fade_out') or 0,
+                                       duration, t), 4)
+
+
+def fade_expression(fade_in, fade_out, duration):
+    """FFmpeg expression for the fade multiplier (piecewise-linear in t)."""
+    parts = []
+    if fade_in and fade_in > 0:
+        parts.append(f'min(1,t/{fade_in:.4f})')
+    if fade_out and fade_out > 0:
+        parts.append(f'min(1,max(0,({duration:.4f}-t)/{fade_out:.4f}))')
+    if not parts:
+        return '1'
+    if len(parts) == 1:
+        return parts[0]
+    return f'min({parts[0]},{parts[1]})'
+
+
 def audio_length(path):
     """Get audio duration and require a real audio stream; no video needed."""
     output = run([
@@ -148,10 +207,13 @@ def validate_layers(layers, duration):
             raise ValueError('La música no puede continuar fuera de la composición.')
         if source_start + length > audio_length(path) + .05:
             raise ValueError('El archivo de música es demasiado corto para el fragmento.')
+        fade_in, fade_out = _validate_fades(
+            raw.get('fade_in'), raw.get('fade_out'), length)
         entry = {
             'path': path, 'start': start,
             'source_start': source_start, 'duration': length,
             'gain': _real(raw.get('gain', .35), 'Ganancia musical', 0, 2),
+            'fade_in': fade_in, 'fade_out': fade_out,
         }
         envelope = _validate_gain_envelope(raw.get('gain_envelope'), length)
         if envelope is not None:
@@ -163,8 +225,18 @@ def validate_layers(layers, duration):
 
 def _volume_filter(item):
     envelope = item.get('gain_envelope')
+    fade_in = item.get('fade_in') or 0
+    fade_out = item.get('fade_out') or 0
+    has_fades = fade_in > 0 or fade_out > 0
     if envelope:
-        return f"volume='{gain_envelope_expression(envelope)}':eval=frame"
+        expr = gain_envelope_expression(envelope)
+    else:
+        expr = f"{item['gain']:.4f}"
+    if has_fades:
+        fade_expr = fade_expression(fade_in, fade_out, item['duration'])
+        expr = f"({expr})*({fade_expr})"
+    if envelope or has_fades:
+        return f"volume='{expr}':eval=frame"
     return f"volume={item['gain']:.4f}"
 
 def compose_layers(cmd, filters, current_video, current_audio, *, first_input, layers, width, height):

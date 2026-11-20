@@ -36,7 +36,7 @@ from .profiles import GUEST_SLUG, ProfileManager
 from .studio_model import StudioDocument
 from .waveform import audio_peaks, peaks_for_layer
 from .audio_meters import classify_db, db_to_fraction, levels_for_layer, summarize_levels
-from .composition_layers import gain_at
+from .composition_layers import gain_at, layer_gain_at
 from .caption_styles import CAPTION_STYLES
 from .director import parse_prompt, render_motion
 
@@ -390,8 +390,7 @@ class TimelineCanvas(QGraphicsView):
                             pos=int((k+.5)/span*n)
                             if 0 <= pos < n:
                                 rel=(k+.5)/span*music['duration']
-                                effective=gain_at(music.get('gain_envelope'),rel,
-                                                  base_gain=music.get('gain',.35))
+                                effective=layer_gain_at(music,rel)
                                 amp=wave[pos]*min(1.0,effective)
                                 wx=x+(k+.5)/span*w
                                 amplitude=max(1.0,amp*11)
@@ -1222,18 +1221,19 @@ class StudioWindow(QMainWindow):
         form=QFormLayout(dialog)
         inputs={}
         fields=(['start','end','width','x','y','opacity'] if kind=='images'
-                else ['start','source_start','duration','gain'])
+                else ['start','source_start','duration','gain','fade_in','fade_out'])
         for key in fields:
             control=QDoubleSpinBox(dialog)
             control.setDecimals(3)
             control.setSingleStep(.05 if key in ('x','y','width','gain','opacity') else .1)
-            control.setRange(0,172800 if key in ('start','source_start','end','duration') else 2)
+            control.setRange(0,172800 if key in ('start','source_start','end','duration','fade_in','fade_out') else 2)
             control.setValue(float(layer[key]))
             form.addRow({'start':'Inicio en composición (s)',
                 'end':'Fin en composición (s)', 'width':'Tamaño relativo',
                 'x':'Posición X (0-1)', 'y':'Posición Y (0-1)',
                 'opacity':'Opacidad', 'source_start':'Inicio dentro de audio (s)',
-                'duration':'Duración musical (s)','gain':'Volumen (0-2)'}[key],control)
+                'duration':'Duración musical (s)','gain':'Volumen (0-2)',
+                'fade_in':'Fade de entrada (s)','fade_out':'Fade de salida (s)'}[key],control)
             inputs[key]=control
         actions=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
                                  QDialogButtonBox.StandardButton.Cancel)

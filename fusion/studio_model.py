@@ -110,12 +110,13 @@ class StudioDocument:
         self.change(lambda: self.layers['images'].append(entry))
 
     def add_audio(self, source, *, start=0, source_start=0, duration=None, gain=.35,
-                  gain_envelope=None):
+                  gain_envelope=None, fade_in=0, fade_out=0):
         if duration is None:
             duration = min(self.output_duration-float(start),
                            audio_length(str(source))-float(source_start))
         entry = {'path': str(source), 'start': start, 'source_start': source_start,
-                 'duration': duration, 'gain': gain}
+                 'duration': duration, 'gain': gain,
+                 'fade_in': fade_in, 'fade_out': fade_out}
         if gain_envelope is not None:
             entry['gain_envelope'] = gain_envelope
         self.change(lambda: self.layers['audio'].append(entry))

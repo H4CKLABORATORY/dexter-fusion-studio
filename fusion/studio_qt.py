@@ -36,7 +36,7 @@ from .profiles import GUEST_SLUG, ProfileManager
 from .studio_model import StudioDocument
 from .waveform import audio_peaks, peaks_for_layer
 from .audio_meters import classify_db, db_to_fraction, levels_for_layer, summarize_levels
-from .composition_layers import gain_at, layer_gain_at
+from .composition_layers import FADE_CURVES, gain_at, layer_gain_at
 from .caption_styles import CAPTION_STYLES
 from .director import parse_prompt, render_motion
 
@@ -1235,6 +1235,16 @@ class StudioWindow(QMainWindow):
                 'duration':'Duración musical (s)','gain':'Volumen (0-2)',
                 'fade_in':'Fade de entrada (s)','fade_out':'Fade de salida (s)'}[key],control)
             inputs[key]=control
+        curve_inputs={}
+        if kind=='audio':
+            for curve_key,curve_label in (
+                    ('fade_in_curve','Curva de fade de entrada'),
+                    ('fade_out_curve','Curva de fade de salida')):
+                combo=QComboBox(dialog)
+                combo.addItems(list(FADE_CURVES))
+                combo.setCurrentText(str(layer.get(curve_key,'linear')))
+                form.addRow(curve_label,combo)
+                curve_inputs[curve_key]=combo
         actions=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
                                  QDialogButtonBox.StandardButton.Cancel)
         actions.accepted.connect(dialog.accept)
@@ -1243,8 +1253,10 @@ class StudioWindow(QMainWindow):
         if dialog.exec()!=QDialog.DialogCode.Accepted:
             return
         try:
-            self.document.update_layer(kind,index,
-                **{key:control.value() for key,control in inputs.items()})
+            changes={key:control.value() for key,control in inputs.items()}
+            changes.update({key:combo.currentText()
+                            for key,combo in curve_inputs.items()})
+            self.document.update_layer(kind,index,**changes)
             if kind=='audio':
                 self._start_layer_waveform(index)
             self.timeline.redraw()

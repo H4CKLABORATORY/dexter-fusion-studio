@@ -108,17 +108,64 @@ def _validate_fades(raw_in, raw_out, length):
     return fade_in, fade_out
 
 
-def fade_factor_at(fade_in, fade_out, duration, t):
+FADE_CURVES = ('linear', 'exponential', 'logarithmic', 'smooth')
+
+
+def _validate_fade_curves(raw_in, raw_out):
+    """Canonicalize A3 fade curve names; 'linear' is the default.
+
+    An unknown curve name is rejected before any render instead of
+    being silently treated as linear: the pre-curve code dropped a
+    requested curve from the layer without leaving a trace.
+    """
+    result = []
+    for raw, label in ((raw_in, 'Curva de fade de entrada'),
+                       (raw_out, 'Curva de fade de salida')):
+        curve = 'linear' if raw is None else raw
+        if curve not in FADE_CURVES:
+            raise ValueError(f'{label}: curva no soportada: {curve!r}.')
+        result.append(curve)
+    return result[0], result[1]
+
+
+def _curve_shape(curve, progress):
+    """Shape a 0..1 ramp progress through a named fade curve."""
+    p = max(0.0, min(1.0, progress))
+    if curve == 'exponential':
+        return p * p
+    if curve == 'logarithmic':
+        return math.sqrt(p)
+    if curve == 'smooth':
+        return p * p * (3 - 2 * p)
+    return p
+
+
+def _curve_expression(curve, base):
+    """FFmpeg expression that shapes the 0..1 ramp expression `base`."""
+    if curve == 'exponential':
+        return f'pow({base},2)'
+    if curve == 'logarithmic':
+        return f'sqrt({base})'
+    if curve == 'smooth':
+        return f'({base})*({base})*(3-2*({base}))'
+    return base
+
+
+def fade_factor_at(fade_in, fade_out, duration, t,
+                   fade_in_curve='linear', fade_out_curve='linear'):
     """Fade multiplier 0..1 at time t (seconds from the layer start).
 
-    Linear ramps: 0 -> 1 over fade_in at the head, 1 -> 0 over
-    fade_out at the tail; with both, the smaller factor wins.
+    Ramps: 0 -> 1 over fade_in at the head, 1 -> 0 over fade_out at
+    the tail; with both, the smaller factor wins. Each ramp's 0..1
+    progress is shaped by its own curve; 'linear' (the default) is
+    exactly the pre-curve behaviour.
     """
     factor = 1.0
     if fade_in and fade_in > 0:
-        factor = min(factor, max(0.0, min(1.0, t / fade_in)))
+        factor = min(factor, _curve_shape(fade_in_curve, t / fade_in))
     if fade_out and fade_out > 0:
-        factor = min(factor, max(0.0, min(1.0, (duration - t) / fade_out)))
+        factor = min(factor, _curve_shape(fade_out_curve,
+                                          (duration - t) / fade_out))
     return round(factor, 4)
 
 
@@ -135,16 +182,25 @@ def layer_gain_at(layer, t):
         return base
     return round(base * fade_factor_at(layer.get('fade_in') or 0,
                                        layer.get('fade_out') or 0,
-                                       duration, t), 4)
+                                       duration, t,
+                                       layer.get('fade_in_curve') or 'linear',
+                                       layer.get('fade_out_curve') or 'linear'), 4)
 
 
-def fade_expression(fade_in, fade_out, duration):
-    """FFmpeg expression for the fade multiplier (piecewise-linear in t)."""
+def fade_expression(fade_in, fade_out, duration,
+                    fade_in_curve='linear', fade_out_curve='linear'):
+    """FFmpeg expression for the fade multiplier (curve-shaped ramps).
+
+    Linear curves keep the exact pre-curve expression strings.
+    """
     parts = []
     if fade_in and fade_in > 0:
-        parts.append(f'min(1,t/{fade_in:.4f})')
+        parts.append(_curve_expression(
+            fade_in_curve, f'min(1,t/{fade_in:.4f})'))
     if fade_out and fade_out > 0:
-        parts.append(f'min(1,max(0,({duration:.4f}-t)/{fade_out:.4f}))')
+        parts.append(_curve_expression(
+            fade_out_curve,
+            f'min(1,max(0,({duration:.4f}-t)/{fade_out:.4f}))'))
     if not parts:
         return '1'
     if len(parts) == 1:
@@ -209,11 +265,14 @@ def validate_layers(layers, duration):
             raise ValueError('El archivo de música es demasiado corto para el fragmento.')
         fade_in, fade_out = _validate_fades(
             raw.get('fade_in'), raw.get('fade_out'), length)
+        fade_in_curve, fade_out_curve = _validate_fade_curves(
+            raw.get('fade_in_curve'), raw.get('fade_out_curve'))
         entry = {
             'path': path, 'start': start,
             'source_start': source_start, 'duration': length,
             'gain': _real(raw.get('gain', .35), 'Ganancia musical', 0, 2),
             'fade_in': fade_in, 'fade_out': fade_out,
+            'fade_in_curve': fade_in_curve, 'fade_out_curve': fade_out_curve,
         }
         envelope = _validate_gain_envelope(raw.get('gain_envelope'), length)
         if envelope is not None:
@@ -233,7 +292,9 @@ def _volume_filter(item):
     else:
         expr = f"{item['gain']:.4f}"
     if has_fades:
-        fade_expr = fade_expression(fade_in, fade_out, item['duration'])
+        fade_expr = fade_expression(fade_in, fade_out, item['duration'],
+                                    item.get('fade_in_curve') or 'linear',
+                                    item.get('fade_out_curve') or 'linear')
         expr = f"({expr})*({fade_expr})"
     if envelope or has_fades:
         return f"volume='{expr}':eval=frame"

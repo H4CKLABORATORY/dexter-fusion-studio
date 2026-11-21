@@ -527,6 +527,129 @@ def layer_opacity_at(layer, t):
         layer.get('fade_out_curve') or 'linear'), 4)
 
 
+def _validate_position_envelope(raw, length):
+    """Canonicalize a V2 position envelope: >=2 keyframes, first at t=0.
+
+    Each keyframe is {'t': seconds from the layer start, 'x': 0-1,
+    'y': 0-1}. Times must be strictly increasing and inside the layer
+    duration (end-start). Envelope positions are absolute: they
+    replace the fixed x/y over time, exactly as the opacity envelope
+    replaces the fixed opacity.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise ValueError('La envolvente de posición requiere al menos 2 keyframes.')
+    if len(raw) > 32:
+        raise ValueError('La envolvente de posición admite hasta 32 keyframes.')
+    result = []
+    previous = None
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError('Keyframe de posición invalido.')
+        t = _real(item.get('t'), 'Tiempo de keyframe', 0, length)
+        x = _real(item.get('x'), 'Posición X de keyframe', 0, 1)
+        y = _real(item.get('y'), 'Posición Y de keyframe', 0, 1)
+        if previous is not None and t <= previous:
+            raise ValueError('Los keyframes de posición deben crecer en tiempo.')
+        previous = t
+        result.append({'t': t, 'x': x, 'y': y})
+    if result[0]['t'] != 0:
+        raise ValueError('El primer keyframe de posición debe estar en t=0.')
+    return result
+
+
+def _validate_position_envelope_curve(raw):
+    """Canonicalize the V2 position-envelope curve; 'linear' is the default.
+
+    The curve family is the fade-curve family (FADE_CURVES): an unknown
+    name is rejected before any render instead of being silently
+    treated as linear.
+    """
+    curve = 'linear' if raw is None else raw
+    if curve not in FADE_CURVES:
+        raise ValueError(f'Curva de envolvente de posición: curva no soportada: {curve!r}.')
+    return curve
+
+
+def position_at(envelope, t, base_x=.5, base_y=.8, curve='linear'):
+    """Position (x, y) at time t (seconds from layer start).
+
+    Without an envelope the fixed base position holds. With one, each
+    segment's 0..1 progress is shaped by `curve` (the fade-curve
+    family) on both axes; 'linear' (the default) is exactly the plain
+    interpolation, and every curve preserves the keyframe values at
+    the segment endpoints. Before the first keyframe and after the
+    last one the nearest keyframe value holds.
+    """
+    curve = _validate_position_envelope_curve(curve)
+    if not envelope:
+        return (base_x, base_y)
+    if t <= envelope[0]['t']:
+        return (envelope[0]['x'], envelope[0]['y'])
+    for first, second in zip(envelope, envelope[1:]):
+        if t <= second['t']:
+            span = second['t'] - first['t']
+            frac = 0 if span <= 0 else (t - first['t']) / span
+            shaped = _curve_shape(curve, frac)
+            return (round(first['x'] +
+                          (second['x'] - first['x']) * shaped, 4),
+                    round(first['y'] +
+                          (second['y'] - first['y']) * shaped, 4))
+    return (envelope[-1]['x'], envelope[-1]['y'])
+
+
+def _position_axis_expression(envelope, axis, start, curve):
+    local = 't' if not start else f'(t-{start:.4f})'
+    expr = f"{envelope[-1][axis]:.4f}"
+    for first, second in reversed(list(zip(envelope, envelope[1:]))):
+        span = second['t'] - first['t']
+        if curve == 'linear':
+            segment = (f"({first[axis]:.4f}+({second[axis]:.4f}-{first[axis]:.4f})"
+                       f"*({local}-{first['t']:.4f})/{span:.4f})")
+        else:
+            progress = f"(({local}-{first['t']:.4f})/{span:.4f})"
+            shaped = _curve_expression(curve, progress)
+            segment = (f"({first[axis]:.4f}+({second[axis]:.4f}-{first[axis]:.4f})"
+                       f"*{shaped})")
+        expr = f"if(lt({local},{second['t']:.4f}),{segment},{expr})"
+    return expr
+
+
+def position_envelope_expressions(envelope, start=0, curve='linear'):
+    """FFmpeg overlay x/y expressions for a position envelope.
+
+    The overlay filter evaluates x/y per frame with t (absolute
+    composition time), so keyframe times are evaluated against the
+    layer-local time (t-start). Each segment's 0..1 progress is
+    shaped by `curve`; 'linear' (the default) keeps plain piecewise
+    interpolation on both axes.
+    """
+    curve = _validate_position_envelope_curve(curve)
+    return (_position_axis_expression(envelope, 'x', start, curve),
+            _position_axis_expression(envelope, 'y', start, curve))
+
+
+def layer_position_at(layer, t):
+    """Effective position (x, y) of a validated V2 image layer at time t.
+
+    `t` is absolute composition time. Inside [start, end] the position
+    envelope (with its curve) evaluated at layer-local time replaces
+    the fixed x/y; outside the window, or without an envelope, the
+    fixed position holds, so preview and render agree.
+    """
+    start = layer.get('start') or 0
+    end = layer.get('end')
+    base = (layer.get('x', .5), layer.get('y', .8))
+    envelope = layer.get('position_envelope')
+    if not envelope or end is None or t < start or t > end:
+        return base
+    return position_at(envelope, t - start, base_x=base[0],
+                       base_y=base[1],
+                       curve=layer.get('position_envelope_curve')
+                       or 'linear')
+
+
 def image_fade_expression(item):
     """FFmpeg expression for a V2 layer's fade multiplier over time.
 
@@ -608,10 +731,16 @@ def validate_layers(layers, duration):
         }
         img_entry['opacity_envelope_curve'] = _validate_opacity_envelope_curve(
             raw.get('opacity_envelope_curve'))
+        img_entry['position_envelope_curve'] = _validate_position_envelope_curve(
+            raw.get('position_envelope_curve'))
         img_envelope = _validate_opacity_envelope(
             raw.get('opacity_envelope'), end - start)
         if img_envelope is not None:
             img_entry['opacity_envelope'] = img_envelope
+        img_position_envelope = _validate_position_envelope(
+            raw.get('position_envelope'), end - start)
+        if img_position_envelope is not None:
+            img_entry['position_envelope'] = img_position_envelope
         result['images'].append(img_entry)
     for raw in audio:
         if not isinstance(raw, dict):
@@ -716,9 +845,21 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
             )
         filters.append(chain + f'[layerimg{index}]')
         out = f'[vextra{index}]'
+        position_envelope = item.get('position_envelope')
+        if position_envelope:
+            # The overlay filter evaluates x/y per frame (variable t,
+            # absolute time): the envelope moves the layer for real,
+            # the position analogue of the geq alpha chain above.
+            pos_x, pos_y = position_envelope_expressions(
+                position_envelope, start=item.get('start') or 0,
+                curve=item.get('position_envelope_curve') or 'linear')
+            overlay_position = f"x='(W-w)*({pos_x})':y='(H-h)*({pos_y})'"
+        else:
+            overlay_position = (
+                f'x=(W-w)*{item["x"]:.4f}:y=(H-h)*{item["y"]:.4f}')
         filters.append(
             f'{current_video}[layerimg{index}]'
-            f'overlay=x=(W-w)*{item["x"]:.4f}:y=(H-h)*{item["y"]:.4f}:'
+            f'overlay={overlay_position}:'
             f'enable=\'between(t,{item["start"]:.4f},{item["end"]:.4f})\':'
             f'shortest=1{out}'
         )

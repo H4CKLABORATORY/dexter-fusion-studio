@@ -105,7 +105,9 @@ class StudioDocument:
     def add_image(self, source, *, start=0, end=None, width=.24, x=.5, y=.8, opacity=1,
                   fade_in=0, fade_out=0,
                   fade_in_curve='linear', fade_out_curve='linear',
-                  opacity_envelope=None, opacity_envelope_curve='linear'):
+                  opacity_envelope=None, opacity_envelope_curve='linear',
+                  position_envelope=None,
+                  position_envelope_curve='linear'):
         if end is None:
             end = self.output_duration
         entry = {'path': str(source), 'start': start, 'end': end,
@@ -113,9 +115,12 @@ class StudioDocument:
                  'fade_in': fade_in, 'fade_out': fade_out,
                  'fade_in_curve': fade_in_curve,
                  'fade_out_curve': fade_out_curve,
-                 'opacity_envelope_curve': opacity_envelope_curve}
+                 'opacity_envelope_curve': opacity_envelope_curve,
+                 'position_envelope_curve': position_envelope_curve}
         if opacity_envelope is not None:
             entry['opacity_envelope'] = opacity_envelope
+        if position_envelope is not None:
+            entry['position_envelope'] = position_envelope
         self.change(lambda: self.layers['images'].append(entry))
 
     def add_audio(self, source, *, start=0, source_start=0, duration=None, gain=.35,

@@ -4,7 +4,7 @@
     "url": "https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex.md"
   },
   "context_compaction": {
-    "sha256": "3a581d43df8568a61c703341a21f333d55e340ba5917a747d0736f34b6986e4f",
+    "sha256": "addec90d9538e52e3efe9d1eeb8294a6841250f9c29f0b574737bd588cbe05eb",
     "url": "https://developers.openai.com/api/docs/guides/compaction.md"
   },
   "prompt_caching": {

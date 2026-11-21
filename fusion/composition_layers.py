@@ -650,6 +650,32 @@ def layer_position_at(layer, t):
                        or 'linear')
 
 
+def _validate_rotation(raw):
+    """Canonicalize a V2 fixed rotation in degrees (-180..180).
+
+    Positive angles rotate clockwise (the FFmpeg rotate filter
+    convention). None means the default: 0, which leaves the layer
+    chain byte-identical to the pre-rotation code.
+    """
+    if raw is None:
+        return 0.0
+    return _real(raw, 'Rotación', -180, 180)
+
+
+def layer_rotation_at(layer, t):
+    """Effective rotation (degrees) of a validated V2 image layer.
+
+    `t` is absolute composition time: the fixed rotation inside
+    [start, end] and 0 outside the window (the layer is not visible
+    there), so preview and render agree.
+    """
+    start = layer.get('start') or 0
+    end = layer.get('end')
+    if end is None or t < start or t > end:
+        return 0.0
+    return float(layer.get('rotation') or 0)
+
+
 def image_fade_expression(item):
     """FFmpeg expression for a V2 layer's fade multiplier over time.
 
@@ -676,6 +702,23 @@ def image_fade_expression(item):
     if len(parts) == 1:
         return parts[0]
     return f'min({parts[0]},{parts[1]})'
+
+
+def image_size(path):
+    """Get an image's pixel size (width, height) via ffprobe."""
+    output = run([
+        required('ffprobe'), '-v', 'error', '-select_streams', 'v:0',
+        '-show_entries', 'stream=width,height', '-of', 'json', path,
+    ]).stdout
+    parsed = json.loads(output)
+    streams = parsed.get('streams', [])
+    if not streams:
+        raise ValueError('La imagen importada no contiene imagen.')
+    width = int(streams[0].get('width') or 0)
+    height = int(streams[0].get('height') or 0)
+    if width <= 0 or height <= 0:
+        raise ValueError('El tamaño de la imagen es inválido.')
+    return width, height
 
 
 def audio_length(path):
@@ -725,6 +768,7 @@ def validate_layers(layers, duration):
             'x': _real(raw.get('x', .5), 'Posición X', 0, 1),
             'y': _real(raw.get('y', .8), 'Posición Y', 0, 1),
             'opacity': _real(raw.get('opacity', 1), 'Opacidad', 0, 1),
+            'rotation': _validate_rotation(raw.get('rotation')),
             'fade_in': img_fade_in, 'fade_out': img_fade_out,
             'fade_in_curve': img_fade_in_curve,
             'fade_out_curve': img_fade_out_curve,
@@ -843,6 +887,20 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
                 f",geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
                 f"a='alpha(X,Y)*{joined}'"
             )
+        rotation = item.get('rotation') or 0
+        scaled_h = None
+        if rotation:
+            # A fixed angle renders exactly; the diagonal canvas
+            # (transparent fill) keeps the whole image at any angle.
+            # The scaled height is probed from the real file because
+            # the placement below is center-anchored and needs it.
+            src_w, src_h = image_size(item['path'])
+            scaled_h = max(2, 2 * round(scale_width * src_h / src_w / 2))
+            chain += (
+                f",rotate=a={math.radians(rotation):.6f}"
+                f":ow='ceil(hypot(iw,ih))':oh='ceil(hypot(iw,ih))'"
+                f':c=none'
+            )
         filters.append(chain + f'[layerimg{index}]')
         out = f'[vextra{index}]'
         position_envelope = item.get('position_envelope')
@@ -853,7 +911,23 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
             pos_x, pos_y = position_envelope_expressions(
                 position_envelope, start=item.get('start') or 0,
                 curve=item.get('position_envelope_curve') or 'linear')
-            overlay_position = f"x='(W-w)*({pos_x})':y='(H-h)*({pos_y})'"
+            if rotation:
+                # Center-anchored: the envelope point is the image
+                # center; w/h are the rotated canvas dimensions.
+                overlay_position = (
+                    f"x='((W-{scale_width})*({pos_x})"
+                    f"+{scale_width}/2)-w/2'"
+                    f":y='((H-{scaled_h})*({pos_y})"
+                    f"+{scaled_h}/2)-h/2'")
+            else:
+                overlay_position = (
+                    f"x='(W-w)*({pos_x})':y='(H-h)*({pos_y})'")
+        elif rotation:
+            overlay_position = (
+                f"x='((W-{scale_width})*{item['x']:.4f}"
+                f"+{scale_width}/2)-w/2'"
+                f":y='((H-{scaled_h})*{item['y']:.4f}"
+                f"+{scaled_h}/2)-h/2'")
         else:
             overlay_position = (
                 f'x=(W-w)*{item["x"]:.4f}:y=(H-h)*{item["y"]:.4f}')

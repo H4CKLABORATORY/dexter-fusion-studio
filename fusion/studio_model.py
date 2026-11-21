@@ -105,6 +105,7 @@ class StudioDocument:
     def add_image(self, source, *, start=0, end=None, width=.24, x=.5, y=.8, opacity=1,
                   fade_in=0, fade_out=0,
                   fade_in_curve='linear', fade_out_curve='linear',
+                  rotation=0,
                   opacity_envelope=None, opacity_envelope_curve='linear',
                   position_envelope=None,
                   position_envelope_curve='linear'):
@@ -112,6 +113,7 @@ class StudioDocument:
             end = self.output_duration
         entry = {'path': str(source), 'start': start, 'end': end,
                  'width': width, 'x': x, 'y': y, 'opacity': opacity,
+                 'rotation': rotation,
                  'fade_in': fade_in, 'fade_out': fade_out,
                  'fade_in_curve': fade_in_curve,
                  'fade_out_curve': fade_out_curve,

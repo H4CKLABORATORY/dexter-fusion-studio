@@ -1220,7 +1220,7 @@ class StudioWindow(QMainWindow):
         dialog.setWindowTitle('Editar pista '+('V2' if kind=='images' else 'A3'))
         form=QFormLayout(dialog)
         inputs={}
-        fields=(['start','end','width','x','y','opacity','fade_in','fade_out'] if kind=='images'
+        fields=(['start','end','width','x','y','opacity','rotation','fade_in','fade_out'] if kind=='images'
                 else ['start','source_start','duration','gain','fade_in','fade_out','pan'])
         for key in fields:
             control=QDoubleSpinBox(dialog)
@@ -1228,13 +1228,17 @@ class StudioWindow(QMainWindow):
             control.setSingleStep(.05 if key in ('x','y','width','gain','opacity','pan') else .1)
             if key=='pan':
                 control.setRange(-1,1)
+            elif key=='rotation':
+                control.setRange(-180,180)
+                control.setSingleStep(1)
             else:
                 control.setRange(0,172800 if key in ('start','source_start','end','duration','fade_in','fade_out') else 2)
             control.setValue(float(layer.get(key,0)))
             form.addRow({'start':'Inicio en composición (s)',
                 'end':'Fin en composición (s)', 'width':'Tamaño relativo',
                 'x':'Posición X (0-1)', 'y':'Posición Y (0-1)',
-                'opacity':'Opacidad', 'source_start':'Inicio dentro de audio (s)',
+                'opacity':'Opacidad', 'rotation':'Rotación (grados, + horario)',
+                'source_start':'Inicio dentro de audio (s)',
                 'duration':'Duración musical (s)','gain':'Volumen (0-2)',
                 'fade_in':'Fade de entrada (s)','fade_out':'Fade de salida (s)','pan':'Panorámica (-1 izq. · 1 der.)'}[key],control)
             inputs[key]=control

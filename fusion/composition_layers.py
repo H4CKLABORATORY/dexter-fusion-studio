@@ -409,6 +409,54 @@ def fade_expression(fade_in, fade_out, duration,
     return f'min({parts[0]},{parts[1]})'
 
 
+def layer_opacity_at(layer, t):
+    """Effective opacity of a validated V2 image layer at time t.
+
+    `t` is absolute composition time: 0 outside [start, end]; inside,
+    the fixed opacity multiplied by the fade factor over the layer's
+    own window (fade_factor_at with layer-local time), so preview,
+    meters and render can all agree on the visible opacity. The fade
+    curves are the same FADE_CURVES family as the A3 audio fades.
+    """
+    start = layer.get('start') or 0
+    end = layer.get('end')
+    if end is None or t < start or t > end:
+        return 0.0
+    return round((layer.get('opacity', 1)) * fade_factor_at(
+        layer.get('fade_in') or 0, layer.get('fade_out') or 0,
+        end - start, t - start,
+        layer.get('fade_in_curve') or 'linear',
+        layer.get('fade_out_curve') or 'linear'), 4)
+
+
+def image_fade_expression(item):
+    """FFmpeg expression for a V2 layer's fade multiplier over time.
+
+    The variable is T (absolute composition time, as the geq filter
+    sees the looped image stream): ramps run over
+    [start, start+fade_in] and [end-fade_out, end], each shaped by its
+    curve from the FADE_CURVES family. '1' when the layer has no fades.
+    """
+    fade_in = item.get('fade_in') or 0
+    fade_out = item.get('fade_out') or 0
+    parts = []
+    if fade_in and fade_in > 0:
+        start = item.get('start') or 0
+        parts.append(_curve_expression(
+            item.get('fade_in_curve') or 'linear',
+            f'min(1,max(0,(T-{start:.4f})/{fade_in:.4f}))'))
+    if fade_out and fade_out > 0:
+        end = item.get('end') or 0
+        parts.append(_curve_expression(
+            item.get('fade_out_curve') or 'linear',
+            f'min(1,max(0,({end:.4f}-T)/{fade_out:.4f}))'))
+    if not parts:
+        return '1'
+    if len(parts) == 1:
+        return parts[0]
+    return f'min({parts[0]},{parts[1]})'
+
+
 def audio_length(path):
     """Get audio duration and require a real audio stream; no video needed."""
     output = run([
@@ -445,6 +493,10 @@ def validate_layers(layers, duration):
         end = _real(raw.get('end', duration), 'Fin de overlay', 0, duration)
         if end - start < .1:
             raise ValueError('El overlay debe durar al menos 0,1 segundos.')
+        img_fade_in, img_fade_out = _validate_fades(
+            raw.get('fade_in'), raw.get('fade_out'), end - start)
+        img_fade_in_curve, img_fade_out_curve = _validate_fade_curves(
+            raw.get('fade_in_curve'), raw.get('fade_out_curve'))
         result['images'].append({
             'path': _file(raw.get('path'), IMAGE_SUFFIXES, 'Imagen'),
             'start': start, 'end': end,
@@ -452,6 +504,9 @@ def validate_layers(layers, duration):
             'x': _real(raw.get('x', .5), 'Posición X', 0, 1),
             'y': _real(raw.get('y', .8), 'Posición Y', 0, 1),
             'opacity': _real(raw.get('opacity', 1), 'Opacidad', 0, 1),
+            'fade_in': img_fade_in, 'fade_out': img_fade_out,
+            'fade_in_curve': img_fade_in_curve,
+            'fade_out_curve': img_fade_out_curve,
         })
     for raw in audio:
         if not isinstance(raw, dict):
@@ -530,10 +585,19 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
         slot = idx + index
         scale_width = max(2, 2 * round(width * item['width'] / 2))
         opacity = item['opacity']
-        filters.append(
+        chain = (
             f'[{slot}:v]scale={scale_width}:-2:flags=lanczos,'
-            f'format=rgba,colorchannelmixer=aa={opacity:.4f}[layerimg{index}]'
+            f'format=rgba,colorchannelmixer=aa={opacity:.4f}'
         )
+        if (item.get('fade_in') or 0) > 0 or (item.get('fade_out') or 0) > 0:
+            # The fade filter is linear-only; geq scales the alpha
+            # channel per frame with the curve-shaped expression, the
+            # video analogue of the A3 volume='...':eval=frame chain.
+            chain += (
+                f",geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
+                f"a='alpha(X,Y)*({image_fade_expression(item)})'"
+            )
+        filters.append(chain + f'[layerimg{index}]')
         out = f'[vextra{index}]'
         filters.append(
             f'{current_video}[layerimg{index}]'

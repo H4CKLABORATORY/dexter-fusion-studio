@@ -1220,7 +1220,7 @@ class StudioWindow(QMainWindow):
         dialog.setWindowTitle('Editar pista '+('V2' if kind=='images' else 'A3'))
         form=QFormLayout(dialog)
         inputs={}
-        fields=(['start','end','width','x','y','opacity'] if kind=='images'
+        fields=(['start','end','width','x','y','opacity','fade_in','fade_out'] if kind=='images'
                 else ['start','source_start','duration','gain','fade_in','fade_out','pan'])
         for key in fields:
             control=QDoubleSpinBox(dialog)
@@ -1239,12 +1239,13 @@ class StudioWindow(QMainWindow):
                 'fade_in':'Fade de entrada (s)','fade_out':'Fade de salida (s)','pan':'Panorámica (-1 izq. · 1 der.)'}[key],control)
             inputs[key]=control
         curve_inputs={}
-        if kind=='audio':
-            for curve_key,curve_label in (
-                    ('fade_in_curve','Curva de fade de entrada'),
-                    ('fade_out_curve','Curva de fade de salida'),
-                    ('gain_envelope_curve','Curva de envolvente de ganancia'),
-                    ('pan_envelope_curve','Curva de envolvente de panorámica')):
+        if kind in ('audio','images'):
+            curve_fields=[('fade_in_curve','Curva de fade de entrada'),
+                    ('fade_out_curve','Curva de fade de salida')]
+            if kind=='audio':
+                curve_fields+=[('gain_envelope_curve','Curva de envolvente de ganancia'),
+                    ('pan_envelope_curve','Curva de envolvente de panorámica')]
+            for curve_key,curve_label in curve_fields:
                 combo=QComboBox(dialog)
                 combo.addItems(list(FADE_CURVES))
                 combo.setCurrentText(str(layer.get(curve_key,'linear')))

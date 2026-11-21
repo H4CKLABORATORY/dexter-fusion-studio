@@ -102,11 +102,16 @@ class StudioDocument:
         self._undo = self._undo[-40:]
         self._redo.clear()
 
-    def add_image(self, source, *, start=0, end=None, width=.24, x=.5, y=.8, opacity=1):
+    def add_image(self, source, *, start=0, end=None, width=.24, x=.5, y=.8, opacity=1,
+                  fade_in=0, fade_out=0,
+                  fade_in_curve='linear', fade_out_curve='linear'):
         if end is None:
             end = self.output_duration
         entry = {'path': str(source), 'start': start, 'end': end,
-                 'width': width, 'x': x, 'y': y, 'opacity': opacity}
+                 'width': width, 'x': x, 'y': y, 'opacity': opacity,
+                 'fade_in': fade_in, 'fade_out': fade_out,
+                 'fade_in_curve': fade_in_curve,
+                 'fade_out_curve': fade_out_curve}
         self.change(lambda: self.layers['images'].append(entry))
 
     def add_audio(self, source, *, start=0, source_start=0, duration=None, gain=.35,

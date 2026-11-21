@@ -1242,7 +1242,8 @@ class StudioWindow(QMainWindow):
         if kind=='audio':
             for curve_key,curve_label in (
                     ('fade_in_curve','Curva de fade de entrada'),
-                    ('fade_out_curve','Curva de fade de salida')):
+                    ('fade_out_curve','Curva de fade de salida'),
+                    ('gain_envelope_curve','Curva de envolvente de ganancia')):
                 combo=QComboBox(dialog)
                 combo.addItems(list(FADE_CURVES))
                 combo.setCurrentText(str(layer.get(curve_key,'linear')))

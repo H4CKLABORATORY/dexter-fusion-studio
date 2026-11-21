@@ -69,8 +69,29 @@ def _validate_gain_envelope(raw, length):
     return result
 
 
-def gain_at(envelope, t, base_gain=.35):
-    """Gain at time t (seconds from layer start); base_gain without envelope."""
+def _validate_gain_envelope_curve(raw):
+    """Canonicalize the A3 gain-envelope curve; 'linear' is the default.
+
+    The curve family is the fade-curve family (FADE_CURVES): an unknown
+    name is rejected before any render instead of being silently
+    treated as linear — the pre-curve code dropped a requested
+    gain_envelope_curve from the layer without leaving a trace.
+    """
+    curve = 'linear' if raw is None else raw
+    if curve not in FADE_CURVES:
+        raise ValueError(f'Curva de envolvente de ganancia: curva no soportada: {curve!r}.')
+    return curve
+
+
+def gain_at(envelope, t, base_gain=.35, curve='linear'):
+    """Gain at time t (seconds from layer start); base_gain without envelope.
+
+    With an envelope, each segment's 0..1 progress is shaped by
+    `curve` (the fade-curve family); 'linear' (the default) is exactly
+    the pre-curve interpolation, and every curve preserves the
+    keyframe values at the segment endpoints.
+    """
+    curve = _validate_gain_envelope_curve(curve)
     if not envelope:
         return base_gain
     if t <= envelope[0]['t']:
@@ -79,17 +100,29 @@ def gain_at(envelope, t, base_gain=.35):
         if t <= second['t']:
             span = second['t'] - first['t']
             frac = 0 if span <= 0 else (t - first['t']) / span
-            return round(first['gain'] + (second['gain'] - first['gain']) * frac, 4)
+            shaped = _curve_shape(curve, frac)
+            return round(first['gain'] + (second['gain'] - first['gain']) * shaped, 4)
     return envelope[-1]['gain']
 
 
-def gain_envelope_expression(envelope):
-    """FFmpeg volume expression (piecewise-linear in t) for an envelope."""
+def gain_envelope_expression(envelope, curve='linear'):
+    """FFmpeg volume expression for an envelope (piecewise in t).
+
+    Each segment's 0..1 progress is shaped by `curve`; 'linear' (the
+    default) keeps the exact pre-curve expression strings.
+    """
+    curve = _validate_gain_envelope_curve(curve)
     expr = f"{envelope[-1]['gain']:.4f}"
     for first, second in reversed(list(zip(envelope, envelope[1:]))):
         span = second['t'] - first['t']
-        segment = (f"({first['gain']:.4f}+({second['gain']:.4f}-{first['gain']:.4f})"
-                   f"*(t-{first['t']:.4f})/{span:.4f})")
+        if curve == 'linear':
+            segment = (f"({first['gain']:.4f}+({second['gain']:.4f}-{first['gain']:.4f})"
+                       f"*(t-{first['t']:.4f})/{span:.4f})")
+        else:
+            progress = f"(t-{first['t']:.4f})/{span:.4f}"
+            shaped = _curve_expression(curve, progress)
+            segment = (f"({first['gain']:.4f}+({second['gain']:.4f}-{first['gain']:.4f})"
+                       f"*{shaped})")
         expr = f"if(lt(t,{second['t']:.4f}),{segment},{expr})"
     return expr
 
@@ -307,7 +340,8 @@ def layer_gain_at(layer, t):
     factor, so waveform, meters and render all agree on the level.
     """
     base = gain_at(layer.get('gain_envelope'), t,
-                   base_gain=layer.get('gain', .35))
+                   base_gain=layer.get('gain', .35),
+                   curve=layer.get('gain_envelope_curve') or 'linear')
     duration = layer.get('duration')
     if not duration:
         return base
@@ -398,6 +432,8 @@ def validate_layers(layers, duration):
             raw.get('fade_in'), raw.get('fade_out'), length)
         fade_in_curve, fade_out_curve = _validate_fade_curves(
             raw.get('fade_in_curve'), raw.get('fade_out_curve'))
+        gain_envelope_curve = _validate_gain_envelope_curve(
+            raw.get('gain_envelope_curve'))
         pan = _validate_pan(raw.get('pan'))
         entry = {
             'path': path, 'start': start,
@@ -405,6 +441,7 @@ def validate_layers(layers, duration):
             'gain': _real(raw.get('gain', .35), 'Ganancia musical', 0, 2),
             'fade_in': fade_in, 'fade_out': fade_out,
             'fade_in_curve': fade_in_curve, 'fade_out_curve': fade_out_curve,
+            'gain_envelope_curve': gain_envelope_curve,
             'pan': pan,
         }
         envelope = _validate_gain_envelope(raw.get('gain_envelope'), length)
@@ -424,7 +461,8 @@ def _volume_filter(item):
     fade_out = item.get('fade_out') or 0
     has_fades = fade_in > 0 or fade_out > 0
     if envelope:
-        expr = gain_envelope_expression(envelope)
+        expr = gain_envelope_expression(
+            envelope, curve=item.get('gain_envelope_curve') or 'linear')
     else:
         expr = f"{item['gain']:.4f}"
     if has_fades:

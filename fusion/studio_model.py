@@ -113,7 +113,7 @@ class StudioDocument:
                   gain_envelope=None, gain_envelope_curve='linear',
                   fade_in=0, fade_out=0,
                   fade_in_curve='linear', fade_out_curve='linear', pan=0,
-                  pan_envelope=None):
+                  pan_envelope=None, pan_envelope_curve='linear'):
         if duration is None:
             duration = min(self.output_duration-float(start),
                            audio_length(str(source))-float(source_start))
@@ -122,7 +122,8 @@ class StudioDocument:
                  'fade_in': fade_in, 'fade_out': fade_out,
                  'fade_in_curve': fade_in_curve,
                  'fade_out_curve': fade_out_curve,
-                 'gain_envelope_curve': gain_envelope_curve, 'pan': pan}
+                 'gain_envelope_curve': gain_envelope_curve, 'pan': pan,
+                 'pan_envelope_curve': pan_envelope_curve}
         if gain_envelope is not None:
             entry['gain_envelope'] = gain_envelope
         if pan_envelope is not None:

@@ -228,8 +228,29 @@ def _validate_pan_envelope(raw, length):
     return result
 
 
-def pan_at(envelope, t, base_pan=0):
-    """Pan at time t (seconds from layer start); base_pan without envelope."""
+def _validate_pan_envelope_curve(raw):
+    """Canonicalize the A3 pan-envelope curve; 'linear' is the default.
+
+    The curve family is the fade-curve family (FADE_CURVES): an unknown
+    name is rejected before any render instead of being silently
+    treated as linear — the pre-curve code dropped a requested
+    pan_envelope_curve from the layer without leaving a trace.
+    """
+    curve = 'linear' if raw is None else raw
+    if curve not in FADE_CURVES:
+        raise ValueError(f'Curva de envolvente de panorámica: curva no soportada: {curve!r}.')
+    return curve
+
+
+def pan_at(envelope, t, base_pan=0, curve='linear'):
+    """Pan at time t (seconds from layer start); base_pan without envelope.
+
+    With an envelope, each segment's 0..1 progress is shaped by
+    `curve` (the fade-curve family); 'linear' (the default) is exactly
+    the pre-curve interpolation, and every curve preserves the
+    keyframe values at the segment endpoints.
+    """
+    curve = _validate_pan_envelope_curve(curve)
     if not envelope:
         return base_pan
     if t <= envelope[0]['t']:
@@ -238,7 +259,8 @@ def pan_at(envelope, t, base_pan=0):
         if t <= second['t']:
             span = second['t'] - first['t']
             frac = 0 if span <= 0 else (t - first['t']) / span
-            return round(first['pan'] + (second['pan'] - first['pan']) * frac, 4)
+            shaped = _curve_shape(curve, frac)
+            return round(first['pan'] + (second['pan'] - first['pan']) * shaped, 4)
     return envelope[-1]['pan']
 
 
@@ -248,28 +270,40 @@ def layer_pan_at(layer, t):
     The envelope wins over the static pan, exactly as in the render.
     """
     return pan_at(layer.get('pan_envelope'), t,
-                  base_pan=layer.get('pan', 0))
+                  base_pan=layer.get('pan', 0),
+                  curve=layer.get('pan_envelope_curve') or 'linear')
 
 
-def pan_envelope_expression(envelope):
-    """FFmpeg expression (piecewise-linear in t) for an envelope's pan."""
+def pan_envelope_expression(envelope, curve='linear'):
+    """FFmpeg expression for an envelope's pan (piecewise in t).
+
+    Each segment's 0..1 progress is shaped by `curve`; 'linear' (the
+    default) keeps the exact pre-curve expression strings.
+    """
+    curve = _validate_pan_envelope_curve(curve)
     expr = f"{envelope[-1]['pan']:.4f}"
     for first, second in reversed(list(zip(envelope, envelope[1:]))):
         span = second['t'] - first['t']
-        segment = (f"({first['pan']:.4f}+({second['pan']:.4f}-{first['pan']:.4f})"
-                   f"*(t-{first['t']:.4f})/{span:.4f})")
+        if curve == 'linear':
+            segment = (f"({first['pan']:.4f}+({second['pan']:.4f}-{first['pan']:.4f})"
+                       f"*(t-{first['t']:.4f})/{span:.4f})")
+        else:
+            progress = f"(t-{first['t']:.4f})/{span:.4f}"
+            shaped = _curve_expression(curve, progress)
+            segment = (f"({first['pan']:.4f}+({second['pan']:.4f}-{first['pan']:.4f})"
+                       f"*{shaped})")
         expr = f"if(lt(t,{second['t']:.4f}),{segment},{expr})"
     return expr
 
 
-def pan_envelope_expressions(envelope):
+def pan_envelope_expressions(envelope, curve='linear'):
     """(left, right) FFmpeg gain expressions for a pan envelope.
 
     Applies the same balance law as pan_gains to the time-varying pan:
     left = 1-max(0,pan(t)), right = 1-max(0,-pan(t)); at pan(t)=0 both
     expressions are exactly 1.
     """
-    pan_expr = pan_envelope_expression(envelope)
+    pan_expr = pan_envelope_expression(envelope, curve=curve)
     return (f'(1-max(0,{pan_expr}))', f'(1-max(0,-({pan_expr})))')
 
 
@@ -281,7 +315,9 @@ def pan_envelope_filters(item, index, source_label, delay_ms):
     per-frame volume expression, and the pair is joined back before
     the layer delay. Fragments end at [atrack<index>].
     """
-    left_expr, right_expr = pan_envelope_expressions(item['pan_envelope'])
+    left_expr, right_expr = pan_envelope_expressions(
+        item['pan_envelope'],
+        curve=item.get('pan_envelope_curve') or 'linear')
     return [
         f'{source_label}channelsplit=channel_layout=stereo'
         f'[apl{index}][apr{index}]',
@@ -434,6 +470,8 @@ def validate_layers(layers, duration):
             raw.get('fade_in_curve'), raw.get('fade_out_curve'))
         gain_envelope_curve = _validate_gain_envelope_curve(
             raw.get('gain_envelope_curve'))
+        pan_envelope_curve = _validate_pan_envelope_curve(
+            raw.get('pan_envelope_curve'))
         pan = _validate_pan(raw.get('pan'))
         entry = {
             'path': path, 'start': start,
@@ -442,6 +480,7 @@ def validate_layers(layers, duration):
             'fade_in': fade_in, 'fade_out': fade_out,
             'fade_in_curve': fade_in_curve, 'fade_out_curve': fade_out_curve,
             'gain_envelope_curve': gain_envelope_curve,
+            'pan_envelope_curve': pan_envelope_curve,
             'pan': pan,
         }
         envelope = _validate_gain_envelope(raw.get('gain_envelope'), length)

@@ -409,6 +409,74 @@ def fade_expression(fade_in, fade_out, duration,
     return f'min({parts[0]},{parts[1]})'
 
 
+def _validate_opacity_envelope(raw, length):
+    """Canonicalize a V2 opacity envelope: >=2 keyframes, first at t=0.
+
+    Each keyframe is {'t': seconds from the layer start,
+    'opacity': 0-1}. Times must be strictly increasing and inside the
+    layer duration (end-start). Envelope opacities are absolute: they
+    replace the fixed opacity over time (a fade is an envelope from 0
+    to the target opacity), exactly as the A3 gain envelope replaces
+    the fixed gain.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise ValueError('La envolvente de opacidad requiere al menos 2 keyframes.')
+    if len(raw) > 32:
+        raise ValueError('La envolvente de opacidad admite hasta 32 keyframes.')
+    result = []
+    previous = None
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError('Keyframe de opacidad invalido.')
+        t = _real(item.get('t'), 'Tiempo de keyframe', 0, length)
+        opacity = _real(item.get('opacity'), 'Opacidad de keyframe', 0, 1)
+        if previous is not None and t <= previous:
+            raise ValueError('Los keyframes de opacidad deben crecer en tiempo.')
+        previous = t
+        result.append({'t': t, 'opacity': opacity})
+    if result[0]['t'] != 0:
+        raise ValueError('El primer keyframe de opacidad debe estar en t=0.')
+    return result
+
+
+def opacity_at(envelope, t, base_opacity=1):
+    """Opacity at time t (seconds from layer start); base without envelope.
+
+    Linear interpolation between keyframes (the pre-curve behaviour of
+    the A3 gain envelope); before the first keyframe and after the
+    last one the nearest keyframe value holds.
+    """
+    if not envelope:
+        return base_opacity
+    if t <= envelope[0]['t']:
+        return envelope[0]['opacity']
+    for first, second in zip(envelope, envelope[1:]):
+        if t <= second['t']:
+            span = second['t'] - first['t']
+            frac = 0 if span <= 0 else (t - first['t']) / span
+            return round(first['opacity'] +
+                         (second['opacity'] - first['opacity']) * frac, 4)
+    return envelope[-1]['opacity']
+
+
+def opacity_envelope_expression(envelope, start=0):
+    """FFmpeg expression for an opacity envelope (piecewise in T).
+
+    The geq filter sees T (absolute composition time), so keyframe
+    times are evaluated against the layer-local time (T-start).
+    """
+    local = 'T' if not start else f'(T-{start:.4f})'
+    expr = f"{envelope[-1]['opacity']:.4f}"
+    for first, second in reversed(list(zip(envelope, envelope[1:]))):
+        span = second['t'] - first['t']
+        segment = (f"({first['opacity']:.4f}+({second['opacity']:.4f}-{first['opacity']:.4f})"
+                   f"*({local}-{first['t']:.4f})/{span:.4f})")
+        expr = f"if(lt({local},{second['t']:.4f}),{segment},{expr})"
+    return expr
+
+
 def layer_opacity_at(layer, t):
     """Effective opacity of a validated V2 image layer at time t.
 
@@ -422,7 +490,9 @@ def layer_opacity_at(layer, t):
     end = layer.get('end')
     if end is None or t < start or t > end:
         return 0.0
-    return round((layer.get('opacity', 1)) * fade_factor_at(
+    base = opacity_at(layer.get('opacity_envelope'), t - start,
+                      base_opacity=layer.get('opacity', 1))
+    return round(base * fade_factor_at(
         layer.get('fade_in') or 0, layer.get('fade_out') or 0,
         end - start, t - start,
         layer.get('fade_in_curve') or 'linear',
@@ -497,7 +567,7 @@ def validate_layers(layers, duration):
             raw.get('fade_in'), raw.get('fade_out'), end - start)
         img_fade_in_curve, img_fade_out_curve = _validate_fade_curves(
             raw.get('fade_in_curve'), raw.get('fade_out_curve'))
-        result['images'].append({
+        img_entry = {
             'path': _file(raw.get('path'), IMAGE_SUFFIXES, 'Imagen'),
             'start': start, 'end': end,
             'width': _real(raw.get('width', .24), 'Ancho relativo', .04, .85),
@@ -507,7 +577,12 @@ def validate_layers(layers, duration):
             'fade_in': img_fade_in, 'fade_out': img_fade_out,
             'fade_in_curve': img_fade_in_curve,
             'fade_out_curve': img_fade_out_curve,
-        })
+        }
+        img_envelope = _validate_opacity_envelope(
+            raw.get('opacity_envelope'), end - start)
+        if img_envelope is not None:
+            img_entry['opacity_envelope'] = img_envelope
+        result['images'].append(img_entry)
     for raw in audio:
         if not isinstance(raw, dict):
             raise ValueError('Capa de sonido inválida.')
@@ -584,18 +659,29 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
     for index, item in enumerate(image_layers):
         slot = idx + index
         scale_width = max(2, 2 * round(width * item['width'] / 2))
-        opacity = item['opacity']
+        envelope = item.get('opacity_envelope')
+        # The envelope is absolute: with one, the fixed opacity must
+        # not pre-scale the alpha channel (aa=1 keeps the source alpha
+        # and the geq segment below applies the envelope per frame).
+        opacity = 1 if envelope else item['opacity']
         chain = (
             f'[{slot}:v]scale={scale_width}:-2:flags=lanczos,'
             f'format=rgba,colorchannelmixer=aa={opacity:.4f}'
         )
+        factors = []
+        if envelope:
+            factors.append(opacity_envelope_expression(
+                envelope, start=item.get('start') or 0))
         if (item.get('fade_in') or 0) > 0 or (item.get('fade_out') or 0) > 0:
+            factors.append(image_fade_expression(item))
+        if factors:
             # The fade filter is linear-only; geq scales the alpha
-            # channel per frame with the curve-shaped expression, the
+            # channel per frame with the envelope/fade expressions, the
             # video analogue of the A3 volume='...':eval=frame chain.
+            joined = '*'.join(f'({factor})' for factor in factors)
             chain += (
                 f",geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
-                f"a='alpha(X,Y)*({image_fade_expression(item)})'"
+                f"a='alpha(X,Y)*{joined}'"
             )
         filters.append(chain + f'[layerimg{index}]')
         out = f'[vextra{index}]'

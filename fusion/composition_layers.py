@@ -441,13 +441,30 @@ def _validate_opacity_envelope(raw, length):
     return result
 
 
-def opacity_at(envelope, t, base_opacity=1):
+def _validate_opacity_envelope_curve(raw):
+    """Canonicalize the V2 opacity-envelope curve; 'linear' is the default.
+
+    The curve family is the fade-curve family (FADE_CURVES): an unknown
+    name is rejected before any render instead of being silently
+    treated as linear — the pre-curve code dropped a requested
+    opacity_envelope_curve from the layer without leaving a trace.
+    """
+    curve = 'linear' if raw is None else raw
+    if curve not in FADE_CURVES:
+        raise ValueError(f'Curva de envolvente de opacidad: curva no soportada: {curve!r}.')
+    return curve
+
+
+def opacity_at(envelope, t, base_opacity=1, curve='linear'):
     """Opacity at time t (seconds from layer start); base without envelope.
 
-    Linear interpolation between keyframes (the pre-curve behaviour of
-    the A3 gain envelope); before the first keyframe and after the
-    last one the nearest keyframe value holds.
+    With an envelope, each segment's 0..1 progress is shaped by
+    `curve` (the fade-curve family); 'linear' (the default) is exactly
+    the pre-curve interpolation, and every curve preserves the
+    keyframe values at the segment endpoints. Before the first
+    keyframe and after the last one the nearest keyframe value holds.
     """
+    curve = _validate_opacity_envelope_curve(curve)
     if not envelope:
         return base_opacity
     if t <= envelope[0]['t']:
@@ -456,23 +473,33 @@ def opacity_at(envelope, t, base_opacity=1):
         if t <= second['t']:
             span = second['t'] - first['t']
             frac = 0 if span <= 0 else (t - first['t']) / span
+            shaped = _curve_shape(curve, frac)
             return round(first['opacity'] +
-                         (second['opacity'] - first['opacity']) * frac, 4)
+                         (second['opacity'] - first['opacity']) * shaped, 4)
     return envelope[-1]['opacity']
 
 
-def opacity_envelope_expression(envelope, start=0):
+def opacity_envelope_expression(envelope, start=0, curve='linear'):
     """FFmpeg expression for an opacity envelope (piecewise in T).
 
     The geq filter sees T (absolute composition time), so keyframe
-    times are evaluated against the layer-local time (T-start).
+    times are evaluated against the layer-local time (T-start). Each
+    segment's 0..1 progress is shaped by `curve`; 'linear' (the
+    default) keeps the exact pre-curve expression strings.
     """
+    curve = _validate_opacity_envelope_curve(curve)
     local = 'T' if not start else f'(T-{start:.4f})'
     expr = f"{envelope[-1]['opacity']:.4f}"
     for first, second in reversed(list(zip(envelope, envelope[1:]))):
         span = second['t'] - first['t']
-        segment = (f"({first['opacity']:.4f}+({second['opacity']:.4f}-{first['opacity']:.4f})"
-                   f"*({local}-{first['t']:.4f})/{span:.4f})")
+        if curve == 'linear':
+            segment = (f"({first['opacity']:.4f}+({second['opacity']:.4f}-{first['opacity']:.4f})"
+                       f"*({local}-{first['t']:.4f})/{span:.4f})")
+        else:
+            progress = f"(({local}-{first['t']:.4f})/{span:.4f})"
+            shaped = _curve_expression(curve, progress)
+            segment = (f"({first['opacity']:.4f}+({second['opacity']:.4f}-{first['opacity']:.4f})"
+                       f"*{shaped})")
         expr = f"if(lt({local},{second['t']:.4f}),{segment},{expr})"
     return expr
 
@@ -491,7 +518,8 @@ def layer_opacity_at(layer, t):
     if end is None or t < start or t > end:
         return 0.0
     base = opacity_at(layer.get('opacity_envelope'), t - start,
-                      base_opacity=layer.get('opacity', 1))
+                      base_opacity=layer.get('opacity', 1),
+                      curve=layer.get('opacity_envelope_curve') or 'linear')
     return round(base * fade_factor_at(
         layer.get('fade_in') or 0, layer.get('fade_out') or 0,
         end - start, t - start,
@@ -578,6 +606,8 @@ def validate_layers(layers, duration):
             'fade_in_curve': img_fade_in_curve,
             'fade_out_curve': img_fade_out_curve,
         }
+        img_entry['opacity_envelope_curve'] = _validate_opacity_envelope_curve(
+            raw.get('opacity_envelope_curve'))
         img_envelope = _validate_opacity_envelope(
             raw.get('opacity_envelope'), end - start)
         if img_envelope is not None:
@@ -671,7 +701,8 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
         factors = []
         if envelope:
             factors.append(opacity_envelope_expression(
-                envelope, start=item.get('start') or 0))
+                envelope, start=item.get('start') or 0,
+                curve=item.get('opacity_envelope_curve') or 'linear'))
         if (item.get('fade_in') or 0) > 0 or (item.get('fade_out') or 0) > 0:
             factors.append(image_fade_expression(item))
         if factors:

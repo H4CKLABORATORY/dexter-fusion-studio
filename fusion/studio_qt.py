@@ -1245,6 +1245,8 @@ class StudioWindow(QMainWindow):
             if kind=='audio':
                 curve_fields+=[('gain_envelope_curve','Curva de envolvente de ganancia'),
                     ('pan_envelope_curve','Curva de envolvente de panorámica')]
+            if kind=='images':
+                curve_fields+=[('opacity_envelope_curve','Curva de envolvente de opacidad')]
             for curve_key,curve_label in curve_fields:
                 combo=QComboBox(dialog)
                 combo.addItems(list(FADE_CURVES))

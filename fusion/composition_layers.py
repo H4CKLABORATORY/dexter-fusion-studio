@@ -662,6 +662,50 @@ def _validate_rotation(raw):
     return _real(raw, 'Rotación', -180, 180)
 
 
+FLIP_MODES = ('none', 'horizontal', 'vertical', 'both')
+
+
+def _validate_flip(raw):
+    """Canonicalize a V2 flip mode; 'none' is the default.
+
+    An unknown mode is rejected before any render instead of being
+    silently treated as no flip: a requested mirror that quietly
+    renders unmirrored is exactly the failure this validator exists
+    to prevent. None means the default ('none'), which leaves the
+    layer chain byte-identical to the pre-flip code.
+    """
+    mode = 'none' if raw is None else raw
+    if mode not in FLIP_MODES:
+        raise ValueError(f'Volteo: modo no soportado: {mode!r}.')
+    return mode
+
+
+def flip_filter(mode):
+    """FFmpeg filter fragment for a validated flip mode; '' if none."""
+    if mode == 'horizontal':
+        return 'hflip'
+    if mode == 'vertical':
+        return 'vflip'
+    if mode == 'both':
+        return 'hflip,vflip'
+    return ''
+
+
+def layer_flip_at(layer, t):
+    """Effective flip of a validated V2 image layer at time t.
+
+    `t` is absolute composition time: the layer's flip inside
+    [start, end] and 'none' outside the window (the layer is not
+    visible there), so preview and render agree, exactly as
+    layer_rotation_at does for the fixed rotation.
+    """
+    start = layer.get('start') or 0
+    end = layer.get('end')
+    if end is None or t < start or t > end:
+        return 'none'
+    return _validate_flip(layer.get('flip'))
+
+
 def layer_rotation_at(layer, t):
     """Effective rotation (degrees) of a validated V2 image layer.
 
@@ -769,6 +813,7 @@ def validate_layers(layers, duration):
             'y': _real(raw.get('y', .8), 'Posición Y', 0, 1),
             'opacity': _real(raw.get('opacity', 1), 'Opacidad', 0, 1),
             'rotation': _validate_rotation(raw.get('rotation')),
+            'flip': _validate_flip(raw.get('flip')),
             'fade_in': img_fade_in, 'fade_out': img_fade_out,
             'fade_in_curve': img_fade_in_curve,
             'fade_out_curve': img_fade_out_curve,
@@ -871,6 +916,12 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
             f'[{slot}:v]scale={scale_width}:-2:flags=lanczos,'
             f'format=rgba,colorchannelmixer=aa={opacity:.4f}'
         )
+        flip_node = flip_filter(item.get('flip') or 'none')
+        if flip_node:
+            # Mirror the scaled image before any alpha/rotation work:
+            # flip and rotation compose in that order, and a flip
+            # never changes the image dimensions.
+            chain += f',{flip_node}'
         factors = []
         if envelope:
             factors.append(opacity_envelope_expression(

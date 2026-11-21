@@ -36,7 +36,7 @@ from .profiles import GUEST_SLUG, ProfileManager
 from .studio_model import StudioDocument
 from .waveform import audio_peaks, peaks_for_layer
 from .audio_meters import classify_db, db_to_fraction, levels_for_layer, summarize_levels
-from .composition_layers import FADE_CURVES, gain_at, layer_gain_at
+from .composition_layers import FADE_CURVES, FLIP_MODES, gain_at, layer_gain_at
 from .caption_styles import CAPTION_STYLES
 from .director import parse_prompt, render_motion
 
@@ -1258,6 +1258,12 @@ class StudioWindow(QMainWindow):
                 combo.setCurrentText(str(layer.get(curve_key,'linear')))
                 form.addRow(curve_label,combo)
                 curve_inputs[curve_key]=combo
+            if kind=='images':
+                flip_combo=QComboBox(dialog)
+                flip_combo.addItems(list(FLIP_MODES))
+                flip_combo.setCurrentText(str(layer.get('flip','none')))
+                form.addRow('Volteo (espejo)',flip_combo)
+                curve_inputs['flip']=flip_combo
         actions=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
                                  QDialogButtonBox.StandardButton.Cancel)
         actions.accepted.connect(dialog.accept)

@@ -759,6 +759,44 @@ def layer_position_at(layer, t):
                        or 'linear')
 
 
+def layer_position_range(layer):
+    """((xmin, xmax), (ymin, ymax)) effective position of a V2 layer.
+
+    The position envelope replaces the fixed x/y in the render, so a
+    single 'position' point misstates a layer that sweeps (an envelope
+    (0.2, 0.3) -> (0.8, 0.9) passes through the middle, it is not at
+    its fixed position). Envelope segments are monotonic on each axis
+    between their endpoints (every curve shape in the fade-curve
+    family is monotonic on 0..1), so the extrema of layer_position_at
+    over the layer occur at its start, its end and the envelope
+    keyframe times (layer-local, shifted by the layer start);
+    evaluating exactly those points gives the true range the render
+    will emit. Without a usable span, the position at the layer start
+    is both bounds on each axis (layer_position_at's own contract:
+    outside its window the fixed position holds).
+    """
+    try:
+        start = float(layer.get('start') or 0)
+        end = float(layer.get('end'))
+    except (TypeError, ValueError):
+        start, end = 0.0, 0.0
+    if not math.isfinite(start) or not math.isfinite(end) or end <= start:
+        value = layer_position_at(layer, start)
+        return ((value[0], value[0]), (value[1], value[1]))
+    times = {start, end}
+    for keyframe in layer.get('position_envelope') or []:
+        try:
+            t = float(keyframe.get('t'))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if math.isfinite(t) and 0.0 <= t <= end - start:
+            times.add(start + t)
+    values = [layer_position_at(layer, t) for t in sorted(times)]
+    xs = [v[0] for v in values]
+    ys = [v[1] for v in values]
+    return ((min(xs), max(xs)), (min(ys), max(ys)))
+
+
 def _validate_rotation(raw):
     """Canonicalize a V2 fixed rotation in degrees (-180..180).
 

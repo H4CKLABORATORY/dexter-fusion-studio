@@ -420,6 +420,39 @@ def layer_gain_range(layer):
     return (min(values), max(values))
 
 
+def layer_pan_range(layer):
+    """(min, max) effective pan of a validated A3 layer over its span.
+
+    The pan envelope replaces the fixed pan in the render, so a
+    single 'pan' number misstates an enveloped layer (a layer with
+    fixed pan 0 and an envelope -1 -> 1 sweeps full left to full
+    right, not centre). Envelope segments are monotonic between
+    their endpoints (every curve shape is monotonic on 0..1), so
+    the extrema of layer_pan_at over the layer occur at t=0,
+    t=duration and the envelope keyframe times; evaluating exactly
+    those points gives the true range the render will emit.
+    Without an envelope the fixed pan is both bounds, and without
+    a usable duration, the pan at t=0 is both bounds.
+    """
+    try:
+        length = float(layer.get('duration'))
+    except (TypeError, ValueError):
+        length = 0.0
+    if not math.isfinite(length) or length <= 0:
+        value = layer_pan_at(layer, 0)
+        return (value, value)
+    times = {0.0, length}
+    for keyframe in layer.get('pan_envelope') or []:
+        try:
+            t = float(keyframe.get('t'))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if math.isfinite(t) and 0.0 <= t <= length:
+            times.add(t)
+    values = [layer_pan_at(layer, t) for t in sorted(times)]
+    return (min(values), max(values))
+
+
 def fade_expression(fade_in, fade_out, duration,
                     fade_in_curve='linear', fade_out_curve='linear'):
     """FFmpeg expression for the fade multiplier (curve-shaped ramps).

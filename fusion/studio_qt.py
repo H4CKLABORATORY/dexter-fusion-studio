@@ -38,7 +38,8 @@ from .waveform import audio_peaks, peaks_for_layer_stereo
 from .audio_meters import (classify_db, db_to_fraction, levels_for_layer,
                            summarize_levels, summarize_levels_stereo)
 from .composition_layers import (FADE_CURVES, FLIP_MODES, gain_at,
-                                 layer_gain_at, layer_gain_range)
+                                 layer_gain_at, layer_gain_range,
+                                 layer_pan_range)
 from .caption_styles import CAPTION_STYLES
 from .director import parse_prompt, render_motion
 
@@ -378,15 +379,24 @@ class TimelineCanvas(QGraphicsView):
                     QPen(QColor('#3DEFC8')),QBrush(QColor('#17675C')))
                 gain_low,gain_high=(layer_gain_range(music) if music.get('gain_envelope')
                                     else (music['gain'],music['gain']))
+                pan_low,pan_high=layer_pan_range(music)
+                pan_tip=(f' · pan env {pan_low:+.2f}–{pan_high:+.2f}'
+                         if music.get('pan_envelope')
+                         else f' · pan {pan_low:+.2f}'
+                         if pan_low or pan_high else '')
+                pan_label=(f'  pan env {pan_low:+.2f}–{pan_high:+.2f}'
+                           if music.get('pan_envelope')
+                           else f'  pan {pan_low:+.2f}'
+                           if pan_low or pan_high else '')
                 node.setToolTip('Música exportable: '+Path(music['path']).name+
                     (f' · volumen env {gain_low:.2f}–{gain_high:.2f}'
                      if music.get('gain_envelope')
-                     else f' · volumen {music["gain"]:.2f}'))
+                     else f' · volumen {music["gain"]:.2f}')+pan_tip)
                 node.setData(1,('audio',layer_index))
                 label_item=self._t('♫  '+Path(music['path']).name[:22]+(
                     f'  env {gain_low:.0%}–{gain_high:.0%}'
                     if music.get('gain_envelope')
-                    else f'  {music["gain"]:.0%}'),
+                    else f'  {music["gain"]:.0%}')+pan_label,
                     x+6,y+8,'#EDFFFA',9,True)
                 label_item.setData(1,('audio',layer_index))
                 wave=self.layer_waveforms.get(layer_index)

@@ -592,6 +592,50 @@ def layer_opacity_at(layer, t):
         layer.get('fade_out_curve') or 'linear'), 4)
 
 
+def layer_opacity_range(layer):
+    """(min, max) effective opacity of a validated V2 image layer.
+
+    The opacity envelope replaces the fixed opacity in the render
+    and the fades multiply it at the layer's edges, so a single
+    'opacity' number misstates a layer whose visible opacity sweeps
+    (an envelope 0 -> 1 over a fixed opacity 1 is invisible at the
+    head and full at the tail, not '100 %'). Envelope segments and
+    fade ramps are monotonic between their endpoints (every curve
+    shape is monotonic on 0..1), so the extrema of
+    layer_opacity_at over the layer occur at its start, its end,
+    the envelope keyframe times (layer-local, shifted by the layer
+    start) and the fade boundaries; evaluating exactly those points
+    gives the true range the render will emit. Without a usable
+    span, the opacity at the layer start is both bounds.
+    """
+    try:
+        start = float(layer.get('start') or 0)
+        end = float(layer.get('end'))
+    except (TypeError, ValueError):
+        start, end = 0.0, 0.0
+    if not math.isfinite(start) or not math.isfinite(end) or end <= start:
+        value = layer_opacity_at(layer, start)
+        return (value, value)
+    times = {start, end}
+    for keyframe in layer.get('opacity_envelope') or []:
+        try:
+            t = float(keyframe.get('t'))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if math.isfinite(t) and 0.0 <= t <= end - start:
+            times.add(start + t)
+    for fade in (layer.get('fade_in') or 0, layer.get('fade_out') or 0):
+        try:
+            fade = float(fade)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(fade) and 0.0 < fade < end - start:
+            times.add(start + fade)
+            times.add(end - fade)
+    values = [layer_opacity_at(layer, t) for t in sorted(times)]
+    return (min(values), max(values))
+
+
 def _validate_position_envelope(raw, length):
     """Canonicalize a V2 position envelope: >=2 keyframes, first at t=0.
 

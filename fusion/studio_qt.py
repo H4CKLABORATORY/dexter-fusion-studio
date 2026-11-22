@@ -39,7 +39,7 @@ from .audio_meters import (classify_db, db_to_fraction, levels_for_layer,
                            summarize_levels, summarize_levels_stereo)
 from .composition_layers import (FADE_CURVES, FLIP_MODES, gain_at,
                                  layer_gain_at, layer_gain_range,
-                                 layer_pan_range)
+                                 layer_opacity_range, layer_pan_range)
 from .caption_styles import CAPTION_STYLES
 from .director import parse_prompt, render_motion
 
@@ -367,9 +367,22 @@ class TimelineCanvas(QGraphicsView):
                 y=self.RULER+self.ROW+6
                 node=scene.addRect(x,y,w,self.ROW-12,
                     QPen(QColor('#D1A4FF')),QBrush(QColor('#7549A8')))
-                node.setToolTip('Overlay exportable: '+Path(image['path']).name)
+                opacity_low,opacity_high=layer_opacity_range(image)
+                if image.get('opacity_envelope'):
+                    opacity_tip=f' · opacidad env {opacity_low:.2f}–{opacity_high:.2f}'
+                    opacity_label=f'  op env {opacity_low:.0%}–{opacity_high:.0%}'
+                elif opacity_low!=opacity_high:
+                    opacity_tip=f' · opacidad {opacity_low:.2f}–{opacity_high:.2f}'
+                    opacity_label=f'  op {opacity_low:.0%}–{opacity_high:.0%}'
+                elif opacity_low!=1:
+                    opacity_tip=f' · opacidad {opacity_low:.2f}'
+                    opacity_label=f'  op {opacity_low:.0%}'
+                else:
+                    opacity_tip=''
+                    opacity_label=''
+                node.setToolTip('Overlay exportable: '+Path(image['path']).name+opacity_tip)
                 node.setData(1,('images',layer_index))
-                label_item=self._t('▧  '+Path(image['path']).name[:23],x+6,y+7,'#FFFFFF',9,True)
+                label_item=self._t('▧  '+Path(image['path']).name[:23]+opacity_label,x+6,y+7,'#FFFFFF',9,True)
                 label_item.setData(1,('images',layer_index))
             for layer_index,music in enumerate(self.document.layers['audio']):
                 x=self.HEAD+music['start']*self.pixels_per_second

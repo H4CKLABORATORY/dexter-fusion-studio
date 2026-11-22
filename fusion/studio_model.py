@@ -105,7 +105,7 @@ class StudioDocument:
     def add_image(self, source, *, start=0, end=None, width=.24, x=.5, y=.8, opacity=1,
                   fade_in=0, fade_out=0,
                   fade_in_curve='linear', fade_out_curve='linear',
-                  rotation=0, flip='none',
+                  rotation=0, flip='none', flip_envelope=None,
                   opacity_envelope=None, opacity_envelope_curve='linear',
                   position_envelope=None,
                   position_envelope_curve='linear'):
@@ -123,6 +123,8 @@ class StudioDocument:
             entry['opacity_envelope'] = opacity_envelope
         if position_envelope is not None:
             entry['position_envelope'] = position_envelope
+        if flip_envelope is not None:
+            entry['flip_envelope'] = flip_envelope
         self.change(lambda: self.layers['images'].append(entry))
 
     def add_audio(self, source, *, start=0, source_start=0, duration=None, gain=.35,

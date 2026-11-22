@@ -691,18 +691,94 @@ def flip_filter(mode):
     return ''
 
 
+def _validate_flip_envelope(raw, length):
+    """Canonicalize a V2 flip envelope: >=2 keyframes, first at t=0.
+
+    Each keyframe is {'t': seconds from the layer start, 'flip': a
+    FLIP_MODES mode}. Times must be strictly increasing and inside
+    the layer duration (end-start). A flip is discrete, so there is
+    no interpolation: each keyframe's mode HOLDS until the next
+    keyframe (step semantics). Envelope flips are absolute: they
+    replace the fixed flip over time, exactly as the opacity
+    envelope replaces the fixed opacity.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise ValueError('La envolvente de volteo requiere al menos 2 keyframes.')
+    if len(raw) > 32:
+        raise ValueError('La envolvente de volteo admite hasta 32 keyframes.')
+    result = []
+    previous = None
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError('Keyframe de volteo invalido.')
+        t = _real(item.get('t'), 'Tiempo de keyframe', 0, length)
+        mode = _validate_flip(item.get('flip'))
+        if previous is not None and t <= previous:
+            raise ValueError('Los keyframes de volteo deben crecer en tiempo.')
+        previous = t
+        result.append({'t': t, 'flip': mode})
+    if result[0]['t'] != 0:
+        raise ValueError('El primer keyframe de volteo debe estar en t=0.')
+    return result
+
+
+def flip_at(envelope, t, base_flip='none'):
+    """Flip mode at time t (seconds from layer start); base without envelope.
+
+    Step semantics: the last keyframe at or before t holds; before
+    the first keyframe the first mode holds.
+    """
+    if not envelope:
+        return _validate_flip(base_flip)
+    mode = envelope[0]['flip']
+    for keyframe in envelope:
+        if t >= keyframe['t']:
+            mode = keyframe['flip']
+        else:
+            break
+    return mode
+
+
+def flip_envelope_expressions(envelope, start=0):
+    """FFmpeg (horizontal, vertical) 0/1 expressions for a flip envelope.
+
+    The geq filter sees T (absolute composition time), so keyframe
+    times are evaluated against the layer-local time (T-start), as
+    in opacity_envelope_expression. Each axis expression is a nested
+    if-chain over the segments: inside a segment the FIRST
+    keyframe's axis flag holds (step semantics).
+    """
+    local = 'T' if not start else f'(T-{start:.4f})'
+
+    def axis(modes):
+        expr = '1' if envelope[-1]['flip'] in modes else '0'
+        for first, second in reversed(list(zip(envelope, envelope[1:]))):
+            flag = '1' if first['flip'] in modes else '0'
+            expr = f"if(lt({local},{second['t']:.4f}),{flag},{expr})"
+        return expr
+
+    return (axis(('horizontal', 'both')), axis(('vertical', 'both')))
+
+
 def layer_flip_at(layer, t):
     """Effective flip of a validated V2 image layer at time t.
 
     `t` is absolute composition time: the layer's flip inside
     [start, end] and 'none' outside the window (the layer is not
     visible there), so preview and render agree, exactly as
-    layer_rotation_at does for the fixed rotation.
+    layer_rotation_at does for the fixed rotation. With a
+    flip_envelope the envelope's step mode at the layer-local time
+    replaces the fixed flip inside the window.
     """
     start = layer.get('start') or 0
     end = layer.get('end')
     if end is None or t < start or t > end:
         return 'none'
+    envelope = layer.get('flip_envelope')
+    if envelope:
+        return flip_at(envelope, t - start)
     return _validate_flip(layer.get('flip'))
 
 
@@ -830,6 +906,10 @@ def validate_layers(layers, duration):
             raw.get('position_envelope'), end - start)
         if img_position_envelope is not None:
             img_entry['position_envelope'] = img_position_envelope
+        img_flip_envelope = _validate_flip_envelope(
+            raw.get('flip_envelope'), end - start)
+        if img_flip_envelope is not None:
+            img_entry['flip_envelope'] = img_flip_envelope
         result['images'].append(img_entry)
     for raw in audio:
         if not isinstance(raw, dict):
@@ -916,12 +996,28 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
             f'[{slot}:v]scale={scale_width}:-2:flags=lanczos,'
             f'format=rgba,colorchannelmixer=aa={opacity:.4f}'
         )
-        flip_node = flip_filter(item.get('flip') or 'none')
-        if flip_node:
-            # Mirror the scaled image before any alpha/rotation work:
-            # flip and rotation compose in that order, and a flip
-            # never changes the image dimensions.
-            chain += f',{flip_node}'
+        flip_envelope = item.get('flip_envelope')
+        if flip_envelope:
+            # Per-frame mirror: hflip/vflip have no per-frame eval,
+            # so a geq coordinate swap applies the envelope's step
+            # mode at each frame (measured clean on this FFmpeg: the
+            # mirror switches exactly at the keyframe time). It sits
+            # where the fixed flip sits -- right after scaling,
+            # before any alpha/rotation work.
+            h_expr, v_expr = flip_envelope_expressions(
+                flip_envelope, start=item.get('start') or 0)
+            xs = f'if(({h_expr}),W-1-X,X)'
+            ys = f'if(({v_expr}),H-1-Y,Y)'
+            chain += (
+                f",geq=r='r({xs},{ys})':g='g({xs},{ys})':"
+                f"b='b({xs},{ys})':a='alpha({xs},{ys})'")
+        else:
+            flip_node = flip_filter(item.get('flip') or 'none')
+            if flip_node:
+                # Mirror the scaled image before any alpha/rotation work:
+                # flip and rotation compose in that order, and a flip
+                # never changes the image dimensions.
+                chain += f',{flip_node}'
         factors = []
         if envelope:
             factors.append(opacity_envelope_expression(

@@ -37,7 +37,8 @@ from .studio_model import StudioDocument
 from .waveform import audio_peaks, peaks_for_layer_stereo
 from .audio_meters import (classify_db, db_to_fraction, levels_for_layer,
                            summarize_levels, summarize_levels_stereo)
-from .composition_layers import FADE_CURVES, FLIP_MODES, gain_at, layer_gain_at
+from .composition_layers import (FADE_CURVES, FLIP_MODES, gain_at,
+                                 layer_gain_at, layer_gain_range)
 from .caption_styles import CAPTION_STYLES
 from .director import parse_prompt, render_motion
 
@@ -375,10 +376,17 @@ class TimelineCanvas(QGraphicsView):
                 y=self.RULER+5*self.ROW+6
                 node=scene.addRect(x,y,w,self.ROW-12,
                     QPen(QColor('#3DEFC8')),QBrush(QColor('#17675C')))
+                gain_low,gain_high=(layer_gain_range(music) if music.get('gain_envelope')
+                                    else (music['gain'],music['gain']))
                 node.setToolTip('Música exportable: '+Path(music['path']).name+
-                    f' · volumen {music["gain"]:.2f}')
+                    (f' · volumen env {gain_low:.2f}–{gain_high:.2f}'
+                     if music.get('gain_envelope')
+                     else f' · volumen {music["gain"]:.2f}'))
                 node.setData(1,('audio',layer_index))
-                label_item=self._t('♫  '+Path(music['path']).name[:22]+f'  {music["gain"]:.0%}',
+                label_item=self._t('♫  '+Path(music['path']).name[:22]+(
+                    f'  env {gain_low:.0%}–{gain_high:.0%}'
+                    if music.get('gain_envelope')
+                    else f'  {music["gain"]:.0%}'),
                     x+6,y+8,'#EDFFFA',9,True)
                 label_item.setData(1,('audio',layer_index))
                 wave=self.layer_waveforms.get(layer_index)

@@ -388,6 +388,38 @@ def layer_gain_at(layer, t):
                                        layer.get('fade_out_curve') or 'linear'), 4)
 
 
+def layer_gain_range(layer):
+    """(min, max) effective gain of a validated A3 layer over its span.
+
+    The gain envelope replaces the fixed gain in the render, so a
+    single 'volume' number misstates an enveloped layer (a layer with
+    fixed gain .35 and an envelope 0 -> 1 sounds 0..100 %, not 35 %).
+    Envelope segments and fade ramps are monotonic between their
+    endpoints (every curve shape is monotonic on 0..1), so the
+    extrema of layer_gain_at over the layer occur at t=0, t=duration
+    and the envelope keyframe times; evaluating exactly those points
+    gives the true range the render will emit. Without a usable
+    duration, the gain at t=0 is both bounds.
+    """
+    try:
+        length = float(layer.get('duration'))
+    except (TypeError, ValueError):
+        length = 0.0
+    if not math.isfinite(length) or length <= 0:
+        value = layer_gain_at(layer, 0)
+        return (value, value)
+    times = {0.0, length}
+    for keyframe in layer.get('gain_envelope') or []:
+        try:
+            t = float(keyframe.get('t'))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if math.isfinite(t) and 0.0 <= t <= length:
+            times.add(t)
+    values = [layer_gain_at(layer, t) for t in sorted(times)]
+    return (min(values), max(values))
+
+
 def fade_expression(fade_in, fade_out, duration,
                     fade_in_curve='linear', fade_out_curve='linear'):
     """FFmpeg expression for the fade multiplier (curve-shaped ramps).

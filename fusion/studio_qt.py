@@ -37,7 +37,8 @@ from .studio_model import StudioDocument
 from .waveform import audio_peaks, peaks_for_layer_stereo
 from .audio_meters import (classify_db, db_to_fraction, levels_for_layer,
                            summarize_levels, summarize_levels_stereo)
-from .composition_layers import (FADE_CURVES, FLIP_MODES, gain_at,
+from .composition_layers import (FADE_CURVES, FLIP_MODES, _FLIP_LONG,
+                                 _FLIP_SHORT, gain_at, layer_flip_modes,
                                  layer_gain_at, layer_gain_range,
                                  layer_opacity_range, layer_pan_range)
 from .caption_styles import CAPTION_STYLES
@@ -380,9 +381,24 @@ class TimelineCanvas(QGraphicsView):
                 else:
                     opacity_tip=''
                     opacity_label=''
-                node.setToolTip('Overlay exportable: '+Path(image['path']).name+opacity_tip)
+                flip_modes=layer_flip_modes(image)
+                flip_shorts='→'.join(_FLIP_SHORT[m] for m in flip_modes if m!='none')
+                flip_longs='→'.join(_FLIP_LONG[m] for m in flip_modes)
+                if image.get('flip_envelope') and len(flip_modes)>1:
+                    flip_tip=f' · volteo env {flip_longs}'
+                    flip_label=f'  flip env {flip_shorts}'
+                elif image.get('flip_envelope') and flip_modes!=('none',):
+                    flip_tip=f' · volteo env {flip_longs}'
+                    flip_label=f'  flip env {flip_shorts}'
+                elif flip_modes!=('none',):
+                    flip_tip=f' · volteo {flip_longs}'
+                    flip_label=f'  flip {flip_shorts}'
+                else:
+                    flip_tip=''
+                    flip_label=''
+                node.setToolTip('Overlay exportable: '+Path(image['path']).name+opacity_tip+flip_tip)
                 node.setData(1,('images',layer_index))
-                label_item=self._t('▧  '+Path(image['path']).name[:23]+opacity_label,x+6,y+7,'#FFFFFF',9,True)
+                label_item=self._t('▧  '+Path(image['path']).name[:23]+opacity_label+flip_label,x+6,y+7,'#FFFFFF',9,True)
                 label_item.setData(1,('images',layer_index))
             for layer_index,music in enumerate(self.document.layers['audio']):
                 x=self.HEAD+music['start']*self.pixels_per_second

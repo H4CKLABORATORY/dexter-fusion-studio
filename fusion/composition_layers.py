@@ -891,6 +891,44 @@ def layer_flip_at(layer, t):
     return _validate_flip(layer.get('flip'))
 
 
+_FLIP_SHORT = {'none': '', 'horizontal': 'H', 'vertical': 'V', 'both': 'HV'}
+_FLIP_LONG = {'none': 'ninguno', 'horizontal': 'horizontal',
+               'vertical': 'vertical', 'both': 'ambos'}
+
+
+def layer_flip_modes(layer):
+    """Distinct effective flip modes of a validated V2 layer, in visit order.
+
+    A flip is discrete (step semantics), so it has no numeric range:
+    what the timeline can truthfully show is the ordered set of modes
+    the layer actually passes through. The flip envelope replaces
+    the fixed flip in the render, so with an envelope the modes are
+    its keyframe modes in order (each one holds until the next
+    keyframe, and the last holds to the layer end); without one the
+    fixed mode is the only entry. Consecutive duplicates collapse
+    and a mode already visited is not repeated. Without a usable
+    span, the mode at the layer start is the only entry, exactly as
+    layer_opacity_range falls back to the start value.
+    """
+    try:
+        start = float(layer.get('start') or 0)
+        end = float(layer.get('end'))
+    except (TypeError, ValueError):
+        start, end = 0.0, 0.0
+    if not math.isfinite(start) or not math.isfinite(end) or end <= start:
+        return (layer_flip_at(layer, start),)
+    envelope = layer.get('flip_envelope')
+    if envelope:
+        modes = []
+        for keyframe in envelope:
+            mode = keyframe.get('flip') if isinstance(keyframe, dict) else None
+            mode = _validate_flip(mode)
+            if mode not in modes:
+                modes.append(mode)
+        return tuple(modes)
+    return (_validate_flip(layer.get('flip')),)
+
+
 def _validate_rotation_envelope(raw, length):
     """Canonicalize a V2 rotation envelope: >=2 keyframes, first at t=0.
 

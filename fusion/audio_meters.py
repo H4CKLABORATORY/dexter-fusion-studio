@@ -7,7 +7,10 @@ with no visual warning. This module measures the same fragment the
 A3 render uses (source_start/duration), post-gain (fixed gain or
 gain envelope), and reports peak/RMS per window plus a summary —
 never an invented level: silence measures as silence and a missing
-or empty fragment raises.
+or empty fragment raises. levels_for_layer also reports per-channel
+levels after the layer's pan (fixed or envelope, balance law via
+pan_gains/layer_pan_at), so a hard pan reads silence on the silenced
+channel exactly as the render emits it.
 """
 from __future__ import annotations
 
@@ -16,7 +19,8 @@ import math
 import subprocess
 from pathlib import Path
 
-from .composition_layers import gain_at, layer_gain_at
+from .composition_layers import (gain_at, layer_gain_at, layer_pan_at,
+                                 pan_gains)
 from .media import required
 
 MIN_WINDOWS = 1
@@ -93,6 +97,28 @@ def samples_levels(samples, windows):
     return result
 
 
+def samples_levels_stereo(left, right, windows):
+    """Per-window per-channel levels from deinterleaved s16 samples.
+
+    Each entry carries left_/right_ peak and RMS (linear and dBFS),
+    measured with the same windowing as samples_levels per channel.
+    """
+    _check_windows(windows)
+    left_levels = samples_levels(left, windows)
+    right_levels = samples_levels(right, windows)
+    result = []
+    for l_entry, r_entry in zip(left_levels, right_levels):
+        result.append({
+            'left_peak': l_entry['peak'], 'left_rms': l_entry['rms'],
+            'left_peak_db': l_entry['peak_db'],
+            'left_rms_db': l_entry['rms_db'],
+            'right_peak': r_entry['peak'], 'right_rms': r_entry['rms'],
+            'right_peak_db': r_entry['peak_db'],
+            'right_rms_db': r_entry['rms_db'],
+        })
+    return result
+
+
 def summarize_levels(levels):
     """Overall summary of a levels list: worst peak, overall RMS, clipping."""
     entries = list(levels or [])
@@ -128,7 +154,8 @@ def decayed_peak(previous_db, current_db, elapsed_seconds, fall_db_per_s=20.0):
     return round(max(current, previous - fall * elapsed), 2)
 
 
-def _decode_samples(source, source_start, duration, sample_rate, timeout):
+def _decode_samples(source, source_start, duration, sample_rate, timeout,
+                    channels=1):
     if isinstance(source_start, bool):
         raise ValueError('Inicio dentro del audio: valor booleano inválido.')
     try:
@@ -154,7 +181,8 @@ def _decode_samples(source, source_start, duration, sample_rate, timeout):
            '-ss', f'{start:.3f}']
     if length is not None:
         cmd += ['-t', f'{length:.3f}']
-    cmd += ['-i', str(path), '-vn', '-ac', '1', '-ar', str(int(sample_rate)),
+    cmd += ['-i', str(path), '-vn', '-ac', str(int(channels)),
+            '-ar', str(int(sample_rate)),
             '-f', 's16le', 'pipe:1']
     result = subprocess.run(cmd, capture_output=True, timeout=timeout)
     if result.returncode:
@@ -166,6 +194,23 @@ def _decode_samples(source, source_start, duration, sample_rate, timeout):
     if not values:
         raise ValueError('El fragmento de audio no contiene muestras.')
     return values
+
+
+def _decode_stereo_samples(source, source_start, duration, sample_rate,
+                           timeout):
+    """Stereo decode of the fragment, split into (left, right) arrays."""
+    values = _decode_samples(source, source_start, duration, sample_rate,
+                             timeout, channels=2)
+    return values[0::2], values[1::2]
+
+
+def audio_levels_stereo(source, *, source_start=0.0, duration=None,
+                        windows=48, sample_rate=8000, timeout=35):
+    """Measured per-channel peak/RMS levels of a real audio fragment."""
+    _check_windows(windows)
+    left, right = _decode_stereo_samples(source, source_start, duration,
+                                         sample_rate, timeout)
+    return samples_levels_stereo(left, right, windows)
 
 
 def audio_levels(source, *, source_start=0.0, duration=None, windows=48,
@@ -182,7 +227,9 @@ def levels_for_layer(layer, *, windows=48):
     The fragment is the layer's own slice (path/source_start/duration);
     each window is scaled by the effective gain at its centre (fixed
     gain or gain envelope, times the fade factor, via layer_gain_at),
-    so the meter shows what the
+    and each window also carries per-channel levels scaled by the
+    same gain times the pan gains at its centre (fixed pan or pan
+    envelope, via layer_pan_at/pan_gains), so the meter shows what the
     render will actually emit — a gain above the headroom reports
     peak > 1 and clipped, it is not silently capped.
     """
@@ -201,6 +248,12 @@ def levels_for_layer(layer, *, windows=48):
     )
     if not raw:
         return []
+    stereo = audio_levels_stereo(
+        path,
+        source_start=layer.get('source_start', 0),
+        duration=duration,
+        windows=windows,
+    )
     length = float(duration) if duration else len(raw)
     result = []
     for index, entry in enumerate(raw):
@@ -208,9 +261,27 @@ def levels_for_layer(layer, *, windows=48):
         effective = layer_gain_at(layer, rel)
         peak = entry['peak'] * effective
         rms = entry['rms'] * effective
-        result.append({
+        measured = {
             'peak': round(peak, 4), 'rms': round(rms, 4),
             'peak_db': to_dbfs(peak), 'rms_db': to_dbfs(rms),
             'clipped': bool(entry['clipped'] and effective >= 1.0) or peak >= 0.999,
-        })
+        }
+        if index < len(stereo):
+            left_gain, right_gain = pan_gains(layer_pan_at(layer, rel))
+            chan = stereo[index]
+            left_peak = chan['left_peak'] * effective * left_gain
+            left_rms = chan['left_rms'] * effective * left_gain
+            right_peak = chan['right_peak'] * effective * right_gain
+            right_rms = chan['right_rms'] * effective * right_gain
+            measured.update({
+                'left_peak': round(left_peak, 4),
+                'left_rms': round(left_rms, 4),
+                'left_peak_db': to_dbfs(left_peak),
+                'left_rms_db': to_dbfs(left_rms),
+                'right_peak': round(right_peak, 4),
+                'right_rms': round(right_rms, 4),
+                'right_peak_db': to_dbfs(right_peak),
+                'right_rms_db': to_dbfs(right_rms),
+            })
+        result.append(measured)
     return result

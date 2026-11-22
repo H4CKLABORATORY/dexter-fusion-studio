@@ -782,17 +782,122 @@ def layer_flip_at(layer, t):
     return _validate_flip(layer.get('flip'))
 
 
+def _validate_rotation_envelope(raw, length):
+    """Canonicalize a V2 rotation envelope: >=2 keyframes, first at t=0.
+
+    Each keyframe is {'t': seconds from the layer start, 'rotation':
+    degrees -180..180, positive = clockwise}. Times must be strictly
+    increasing and inside the layer duration (end-start). Envelope
+    angles are absolute: they replace the fixed rotation over time,
+    exactly as the opacity envelope replaces the fixed opacity.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise ValueError('La envolvente de rotación requiere al menos 2 keyframes.')
+    if len(raw) > 32:
+        raise ValueError('La envolvente de rotación admite hasta 32 keyframes.')
+    result = []
+    previous = None
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError('Keyframe de rotación invalido.')
+        t = _real(item.get('t'), 'Tiempo de keyframe', 0, length)
+        rotation = _validate_rotation(item.get('rotation'))
+        if previous is not None and t <= previous:
+            raise ValueError('Los keyframes de rotación deben crecer en tiempo.')
+        previous = t
+        result.append({'t': t, 'rotation': rotation})
+    if result[0]['t'] != 0:
+        raise ValueError('El primer keyframe de rotación debe estar en t=0.')
+    return result
+
+
+def _validate_rotation_envelope_curve(raw):
+    """Canonicalize the V2 rotation-envelope curve; 'linear' is default.
+
+    The curve family is the fade-curve family (FADE_CURVES): an unknown
+    name is rejected before any render instead of being silently
+    treated as linear.
+    """
+    curve = 'linear' if raw is None else raw
+    if curve not in FADE_CURVES:
+        raise ValueError(f'Curva de envolvente de rotación: curva no soportada: {curve!r}.')
+    return curve
+
+
+def rotation_at(envelope, t, base_rotation=0, curve='linear'):
+    """Rotation (degrees) at time t (seconds from layer start).
+
+    Base rotation without an envelope. With one, each segment's 0..1
+    progress is shaped by `curve` (the fade-curve family); 'linear'
+    (the default) is plain interpolation, and every curve preserves
+    the keyframe values at the segment endpoints. Before the first
+    keyframe and after the last one the nearest value holds.
+    """
+    curve = _validate_rotation_envelope_curve(curve)
+    if not envelope:
+        return base_rotation
+    if t <= envelope[0]['t']:
+        return envelope[0]['rotation']
+    for first, second in zip(envelope, envelope[1:]):
+        if t <= second['t']:
+            span = second['t'] - first['t']
+            frac = 0 if span <= 0 else (t - first['t']) / span
+            shaped = _curve_shape(curve, frac)
+            return round(first['rotation'] +
+                         (second['rotation'] - first['rotation']) * shaped, 4)
+    return envelope[-1]['rotation']
+
+
+def rotation_envelope_expression(envelope, start=0, curve='linear'):
+    """FFmpeg expression for a rotation envelope, in RADIANS (piecewise in T).
+
+    The geq filter sees T (absolute composition time), so keyframe
+    times are evaluated against the layer-local time (T-start), as in
+    opacity_envelope_expression. Keyframe angles are converted to
+    radians here because the geq coordinate rotation works in radians.
+    Each segment's 0..1 progress is shaped by `curve`; 'linear' (the
+    default) keeps the plain interpolation form.
+    """
+    curve = _validate_rotation_envelope_curve(curve)
+    local = 'T' if not start else f'(T-{start:.4f})'
+    last = math.radians(envelope[-1]['rotation'])
+    expr = f"{last:.4f}"
+    for first, second in reversed(list(zip(envelope, envelope[1:]))):
+        span = second['t'] - first['t']
+        a0 = math.radians(first['rotation'])
+        a1 = math.radians(second['rotation'])
+        if curve == 'linear':
+            segment = (f"({a0:.4f}+({a1:.4f}-{a0:.4f})"
+                       f"*({local}-{first['t']:.4f})/{span:.4f})")
+        else:
+            progress = f"(({local}-{first['t']:.4f})/{span:.4f})"
+            shaped = _curve_expression(curve, progress)
+            segment = (f"({a0:.4f}+({a1:.4f}-{a0:.4f})"
+                       f"*{shaped})")
+        expr = f"if(lt({local},{second['t']:.4f}),{segment},{expr})"
+    return expr
+
+
 def layer_rotation_at(layer, t):
     """Effective rotation (degrees) of a validated V2 image layer.
 
     `t` is absolute composition time: the fixed rotation inside
     [start, end] and 0 outside the window (the layer is not visible
-    there), so preview and render agree.
+    there), so preview and render agree. With a rotation_envelope
+    the envelope's angle at the layer-local time replaces the fixed
+    rotation inside the window.
     """
     start = layer.get('start') or 0
     end = layer.get('end')
     if end is None or t < start or t > end:
         return 0.0
+    envelope = layer.get('rotation_envelope')
+    if envelope:
+        return rotation_at(envelope, t - start,
+                           curve=layer.get('rotation_envelope_curve')
+                           or 'linear')
     return float(layer.get('rotation') or 0)
 
 
@@ -894,6 +999,8 @@ def validate_layers(layers, duration):
             'fade_in_curve': img_fade_in_curve,
             'fade_out_curve': img_fade_out_curve,
         }
+        img_entry['rotation_envelope_curve'] = _validate_rotation_envelope_curve(
+            raw.get('rotation_envelope_curve'))
         img_entry['opacity_envelope_curve'] = _validate_opacity_envelope_curve(
             raw.get('opacity_envelope_curve'))
         img_entry['position_envelope_curve'] = _validate_position_envelope_curve(
@@ -910,6 +1017,10 @@ def validate_layers(layers, duration):
             raw.get('flip_envelope'), end - start)
         if img_flip_envelope is not None:
             img_entry['flip_envelope'] = img_flip_envelope
+        img_rotation_envelope = _validate_rotation_envelope(
+            raw.get('rotation_envelope'), end - start)
+        if img_rotation_envelope is not None:
+            img_entry['rotation_envelope'] = img_rotation_envelope
         result['images'].append(img_entry)
     for raw in audio:
         if not isinstance(raw, dict):
@@ -1034,8 +1145,34 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
                 f",geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
                 f"a='alpha(X,Y)*{joined}'"
             )
-        rotation = item.get('rotation') or 0
+        rotation_envelope = item.get('rotation_envelope')
+        rotation = 0 if rotation_envelope else (item.get('rotation') or 0)
         scaled_h = None
+        if rotation_envelope:
+            # Per-frame rotation via geq coordinate rotation on a
+            # transparent diagonal canvas: the rotate filter with a
+            # per-frame angle sweeps a union of intermediate angles
+            # (measured in fusion-v2-rotation), while a raw geq probe
+            # kept the bar's pixel count stable at every angle and
+            # evolved its bbox cleanly 0 -> 90 degrees. The scaled
+            # height is probed from the real file because placement
+            # below is center-anchored and needs it.
+            src_w, src_h = image_size(item['path'])
+            scaled_h = max(2, 2 * round(scale_width * src_h / src_w / 2))
+            canvas = math.ceil(math.hypot(scale_width, scaled_h))
+            pad_x = (canvas - scale_width) // 2
+            pad_y = (canvas - scaled_h) // 2
+            angle = rotation_envelope_expression(
+                rotation_envelope, start=item.get('start') or 0,
+                curve=item.get('rotation_envelope_curve') or 'linear')
+            sx = (f"(W/2+cos({angle})*(X-W/2)"
+                  f"+sin({angle})*(Y-H/2))")
+            sy = (f"(H/2-sin({angle})*(X-W/2)"
+                  f"+cos({angle})*(Y-H/2))")
+            chain += (
+                f",pad={canvas}:{canvas}:{pad_x}:{pad_y}:color=black@0,"
+                f"geq=r='r({sx},{sy})':g='g({sx},{sy})':"
+                f"b='b({sx},{sy})':a='alpha({sx},{sy})'")
         if rotation:
             # A fixed angle renders exactly; the diagonal canvas
             # (transparent fill) keeps the whole image at any angle.
@@ -1058,7 +1195,7 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
             pos_x, pos_y = position_envelope_expressions(
                 position_envelope, start=item.get('start') or 0,
                 curve=item.get('position_envelope_curve') or 'linear')
-            if rotation:
+            if rotation or rotation_envelope:
                 # Center-anchored: the envelope point is the image
                 # center; w/h are the rotated canvas dimensions.
                 overlay_position = (
@@ -1069,7 +1206,7 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
             else:
                 overlay_position = (
                     f"x='(W-w)*({pos_x})':y='(H-h)*({pos_y})'")
-        elif rotation:
+        elif rotation or rotation_envelope:
             overlay_position = (
                 f"x='((W-{scale_width})*{item['x']:.4f}"
                 f"+{scale_width}/2)-w/2'"

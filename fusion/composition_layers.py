@@ -1048,6 +1048,40 @@ def layer_rotation_at(layer, t):
     return float(layer.get('rotation') or 0)
 
 
+def layer_rotation_range(layer):
+    """(min, max) effective rotation (degrees) of a validated V2 layer.
+
+    The rotation envelope replaces the fixed rotation in the render,
+    so a single 'rotation' number misstates a layer whose angle sweeps
+    (an envelope -30 -> 90 over a fixed rotation 0 passes through 0,
+    it is not '0 degrees'). Envelope segments are monotonic between
+    their endpoints (every curve shape in the fade-curve family is
+    monotonic on 0..1), so the extrema of layer_rotation_at over the
+    layer occur at its start, its end and the envelope keyframe times
+    (layer-local, shifted by the layer start); evaluating exactly
+    those points gives the true range the render will emit. Without
+    a usable span, the rotation at the layer start is both bounds.
+    """
+    try:
+        start = float(layer.get('start') or 0)
+        end = float(layer.get('end'))
+    except (TypeError, ValueError):
+        start, end = 0.0, 0.0
+    if not math.isfinite(start) or not math.isfinite(end) or end <= start:
+        value = layer_rotation_at(layer, start)
+        return (value, value)
+    times = {start, end}
+    for keyframe in layer.get('rotation_envelope') or []:
+        try:
+            t = float(keyframe.get('t'))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if math.isfinite(t) and 0.0 <= t <= end - start:
+            times.add(start + t)
+    values = [layer_rotation_at(layer, t) for t in sorted(times)]
+    return (min(values), max(values))
+
+
 def _validate_size_envelope(raw, length):
     """Canonicalize a V2 size envelope: >=2 keyframes, first at t=0.
 

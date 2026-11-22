@@ -40,7 +40,8 @@ from .audio_meters import (classify_db, db_to_fraction, levels_for_layer,
 from .composition_layers import (FADE_CURVES, FLIP_MODES, _FLIP_LONG,
                                  _FLIP_SHORT, gain_at, layer_flip_modes,
                                  layer_gain_at, layer_gain_range,
-                                 layer_opacity_range, layer_pan_range)
+                                 layer_opacity_range, layer_pan_range,
+                                 layer_rotation_range)
 from .caption_styles import CAPTION_STYLES
 from .director import parse_prompt, render_motion
 
@@ -396,9 +397,22 @@ class TimelineCanvas(QGraphicsView):
                 else:
                     flip_tip=''
                     flip_label=''
-                node.setToolTip('Overlay exportable: '+Path(image['path']).name+opacity_tip+flip_tip)
+                rotation_low,rotation_high=layer_rotation_range(image)
+                if image.get('rotation_envelope') and (rotation_low or rotation_high):
+                    rotation_tip=f' · rotación env {rotation_low:+.2f}°–{rotation_high:+.2f}°'
+                    rotation_label=f'  rot env {rotation_low:+.0f}°–{rotation_high:+.0f}°'
+                elif rotation_low!=rotation_high:
+                    rotation_tip=f' · rotación {rotation_low:+.2f}°–{rotation_high:+.2f}°'
+                    rotation_label=f'  rot {rotation_low:+.0f}°–{rotation_high:+.0f}°'
+                elif rotation_low:
+                    rotation_tip=f' · rotación {rotation_low:+.2f}°'
+                    rotation_label=f'  rot {rotation_low:+.0f}°'
+                else:
+                    rotation_tip=''
+                    rotation_label=''
+                node.setToolTip('Overlay exportable: '+Path(image['path']).name+opacity_tip+flip_tip+rotation_tip)
                 node.setData(1,('images',layer_index))
-                label_item=self._t('▧  '+Path(image['path']).name[:23]+opacity_label+flip_label,x+6,y+7,'#FFFFFF',9,True)
+                label_item=self._t('▧  '+Path(image['path']).name[:23]+opacity_label+flip_label+rotation_label,x+6,y+7,'#FFFFFF',9,True)
                 label_item.setData(1,('images',layer_index))
             for layer_index,music in enumerate(self.document.layers['audio']):
                 x=self.HEAD+music['start']*self.pixels_per_second

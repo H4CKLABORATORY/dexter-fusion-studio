@@ -135,6 +135,34 @@ def summarize_levels(levels):
     }
 
 
+def summarize_levels_stereo(levels):
+    """Per-channel summary of a levels list (fusion-a3-qt-stereo-meters).
+
+    Same shape as summarize_levels but per channel: worst peak, overall
+    RMS and clipping per side, read from the left_/right_ keys that
+    levels_for_layer already measures after the layer's pan. Returns
+    None when no entry carries per-channel keys (older mono data), so
+    callers can fall back to the mono summary instead of inventing a
+    channel split that was never measured.
+    """
+    entries = [e for e in (levels or [])
+               if isinstance(e, dict)
+               and 'left_peak' in e and 'right_peak' in e]
+    if not entries:
+        return None
+    result = {'windows': len(entries)}
+    for side in ('left', 'right'):
+        peak = max(float(e[f'{side}_peak']) for e in entries)
+        rms = math.sqrt(
+            sum(float(e[f'{side}_rms']) ** 2 for e in entries) / len(entries))
+        result[f'{side}_peak'] = round(peak, 4)
+        result[f'{side}_rms'] = round(rms, 4)
+        result[f'{side}_peak_db'] = to_dbfs(peak)
+        result[f'{side}_rms_db'] = to_dbfs(rms)
+        result[f'{side}_clipped'] = peak >= 0.999
+    return result
+
+
 def decayed_peak(previous_db, current_db, elapsed_seconds, fall_db_per_s=20.0):
     """Peak-hold ballistics: hold the peak, then let it fall at a fixed rate."""
     for value, label in ((previous_db, 'Pico anterior'), (current_db, 'Pico actual')):

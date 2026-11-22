@@ -35,7 +35,8 @@ from .project import create_project
 from .profiles import GUEST_SLUG, ProfileManager
 from .studio_model import StudioDocument
 from .waveform import audio_peaks, peaks_for_layer_stereo
-from .audio_meters import classify_db, db_to_fraction, levels_for_layer, summarize_levels
+from .audio_meters import (classify_db, db_to_fraction, levels_for_layer,
+                           summarize_levels, summarize_levels_stereo)
 from .composition_layers import FADE_CURVES, FLIP_MODES, gain_at, layer_gain_at
 from .caption_styles import CAPTION_STYLES
 from .director import parse_prompt, render_motion
@@ -415,15 +416,35 @@ class TimelineCanvas(QGraphicsView):
                 meter=self.layer_meters.get(layer_index)
                 if meter:
                     summary=summarize_levels(meter)
-                    frac=db_to_fraction(summary['peak_db'])
+                    stereo=summarize_levels_stereo(meter)
                     bar_y=y+(self.ROW-12)-5
-                    scene.addRect(x,bar_y,max(2.0,w),3,QPen(Qt.PenStyle.NoPen),QBrush(QColor('#263449')))
-                    if frac>0:
-                        zone=classify_db(summary['peak_db'])
-                        color={'red':'#FF5A5A','yellow':'#FFCE72','green':'#2ECC71','silence':'#64758E'}[zone]
-                        if summary['clipped']:
-                            color='#FF5A5A'
-                        scene.addRect(x,bar_y,max(2.0,w*frac),3,QPen(Qt.PenStyle.NoPen),QBrush(QColor(color)))
+                    zone_colors={'red':'#FF5A5A','yellow':'#FFCE72','green':'#2ECC71','silence':'#64758E'}
+                    if stereo:
+                        # Stereo meter (fusion-a3-qt-stereo-meters): two
+                        # thin bars under the wave, left over right, each
+                        # from the per-channel peak levels_for_layer already
+                        # measures after the pan — a hard pan leaves the
+                        # silenced channel's bar empty, as the render
+                        # sounds. Each bar takes its own zone colour and
+                        # turns red when its own channel clips.
+                        for side, lane_y in (('left', bar_y-2), ('right', bar_y+1)):
+                            peak_db=stereo[f'{side}_peak_db']
+                            scene.addRect(x,lane_y,max(2.0,w),2,QPen(Qt.PenStyle.NoPen),QBrush(QColor('#263449')))
+                            frac=db_to_fraction(peak_db)
+                            if frac>0:
+                                color=zone_colors[classify_db(peak_db)]
+                                if stereo[f'{side}_clipped']:
+                                    color='#FF5A5A'
+                                scene.addRect(x,lane_y,max(2.0,w*frac),2,QPen(Qt.PenStyle.NoPen),QBrush(QColor(color)))
+                    else:
+                        # Older mono-only meter data keeps the single bar.
+                        frac=db_to_fraction(summary['peak_db'])
+                        scene.addRect(x,bar_y,max(2.0,w),3,QPen(Qt.PenStyle.NoPen),QBrush(QColor('#263449')))
+                        if frac>0:
+                            color=zone_colors[classify_db(summary['peak_db'])]
+                            if summary['clipped']:
+                                color='#FF5A5A'
+                            scene.addRect(x,bar_y,max(2.0,w*frac),3,QPen(Qt.PenStyle.NoPen),QBrush(QColor(color)))
         self._playline = scene.addLine(self.HEAD + self.playhead*self.pixels_per_second, 0,
                                        self.HEAD + self.playhead*self.pixels_per_second, height,
                                        QPen(QColor('#FFCE72'), 2))

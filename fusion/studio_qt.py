@@ -1251,7 +1251,9 @@ class StudioWindow(QMainWindow):
                     ('pan_envelope_curve','Curva de envolvente de panorámica')]
             if kind=='images':
                 curve_fields+=[('opacity_envelope_curve','Curva de envolvente de opacidad'),
-                    ('position_envelope_curve','Curva de envolvente de posición')]
+                    ('position_envelope_curve','Curva de envolvente de posición'),
+                    ('rotation_envelope_curve','Curva de envolvente de rotación'),
+                    ('size_envelope_curve','Curva de envolvente de tamaño')]
             for curve_key,curve_label in curve_fields:
                 combo=QComboBox(dialog)
                 combo.addItems(list(FADE_CURVES))

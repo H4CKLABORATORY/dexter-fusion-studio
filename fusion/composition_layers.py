@@ -901,6 +901,122 @@ def layer_rotation_at(layer, t):
     return float(layer.get('rotation') or 0)
 
 
+def _validate_size_envelope(raw, length):
+    """Canonicalize a V2 size envelope: >=2 keyframes, first at t=0.
+
+    Each keyframe is {'t': seconds from the layer start, 'width':
+    relative width .04..85, the same range as the fixed layer width}.
+    Times must be strictly increasing and inside the layer duration
+    (end-start). Envelope widths are absolute: they replace the fixed
+    width over time, exactly as the opacity envelope replaces the
+    fixed opacity.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise ValueError('La envolvente de tamaño requiere al menos 2 keyframes.')
+    if len(raw) > 32:
+        raise ValueError('La envolvente de tamaño admite hasta 32 keyframes.')
+    result = []
+    previous = None
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError('Keyframe de tamaño invalido.')
+        t = _real(item.get('t'), 'Tiempo de keyframe', 0, length)
+        width = _real(item.get('width'), 'Ancho de keyframe', .04, .85)
+        if previous is not None and t <= previous:
+            raise ValueError('Los keyframes de tamaño deben crecer en tiempo.')
+        previous = t
+        result.append({'t': t, 'width': width})
+    if result[0]['t'] != 0:
+        raise ValueError('El primer keyframe de tamaño debe estar en t=0.')
+    return result
+
+
+def _validate_size_envelope_curve(raw):
+    """Canonicalize the V2 size-envelope curve; 'linear' is default.
+
+    The curve family is the fade-curve family (FADE_CURVES): an unknown
+    name is rejected before any render instead of being silently
+    treated as linear.
+    """
+    curve = 'linear' if raw is None else raw
+    if curve not in FADE_CURVES:
+        raise ValueError(f'Curva de envolvente de tamaño: curva no soportada: {curve!r}.')
+    return curve
+
+
+def size_at(envelope, t, base_width=.24, curve='linear'):
+    """Relative width at time t (seconds from layer start).
+
+    Base width without an envelope. With one, each segment's 0..1
+    progress is shaped by `curve` (the fade-curve family); 'linear'
+    (the default) is plain interpolation, and every curve preserves
+    the keyframe values at the segment endpoints. Before the first
+    keyframe and after the last one the nearest value holds.
+    """
+    curve = _validate_size_envelope_curve(curve)
+    if not envelope:
+        return base_width
+    if t <= envelope[0]['t']:
+        return envelope[0]['width']
+    for first, second in zip(envelope, envelope[1:]):
+        if t <= second['t']:
+            span = second['t'] - first['t']
+            frac = 0 if span <= 0 else (t - first['t']) / span
+            shaped = _curve_shape(curve, frac)
+            return round(first['width'] +
+                         (second['width'] - first['width']) * shaped, 4)
+    return envelope[-1]['width']
+
+
+def size_envelope_expression(envelope, start=0, curve='linear'):
+    """FFmpeg expression for a size envelope: the relative width, piecewise in T.
+
+    The geq filter sees T (absolute composition time), so keyframe
+    times are evaluated against the layer-local time (T-start), as in
+    rotation_envelope_expression. Each segment's 0..1 progress is
+    shaped by `curve`; 'linear' (the default) keeps the plain
+    interpolation form.
+    """
+    curve = _validate_size_envelope_curve(curve)
+    local = 'T' if not start else f'(T-{start:.4f})'
+    expr = f"{envelope[-1]['width']:.4f}"
+    for first, second in reversed(list(zip(envelope, envelope[1:]))):
+        span = second['t'] - first['t']
+        w0 = first['width']
+        w1 = second['width']
+        if curve == 'linear':
+            segment = (f"({w0:.4f}+({w1:.4f}-{w0:.4f})"
+                       f"*({local}-{first['t']:.4f})/{span:.4f})")
+        else:
+            progress = f"(({local}-{first['t']:.4f})/{span:.4f})"
+            shaped = _curve_expression(curve, progress)
+            segment = (f"({w0:.4f}+({w1:.4f}-{w0:.4f})"
+                       f"*{shaped})")
+        expr = f"if(lt({local},{second['t']:.4f}),{segment},{expr})"
+    return expr
+
+
+def layer_width_at(layer, t):
+    """Effective relative width of a validated V2 image layer at time t.
+
+    `t` is absolute composition time. Inside [start, end] the size
+    envelope (with its curve) evaluated at layer-local time replaces
+    the fixed width; outside the window, or without an envelope, the
+    fixed width holds, so preview and render agree, exactly as
+    layer_position_at does for the position.
+    """
+    start = layer.get('start') or 0
+    end = layer.get('end')
+    base = layer.get('width', .24)
+    envelope = layer.get('size_envelope')
+    if not envelope or end is None or t < start or t > end:
+        return base
+    return size_at(envelope, t - start, base_width=base,
+                   curve=layer.get('size_envelope_curve') or 'linear')
+
+
 def image_fade_expression(item):
     """FFmpeg expression for a V2 layer's fade multiplier over time.
 
@@ -1001,6 +1117,8 @@ def validate_layers(layers, duration):
         }
         img_entry['rotation_envelope_curve'] = _validate_rotation_envelope_curve(
             raw.get('rotation_envelope_curve'))
+        img_entry['size_envelope_curve'] = _validate_size_envelope_curve(
+            raw.get('size_envelope_curve'))
         img_entry['opacity_envelope_curve'] = _validate_opacity_envelope_curve(
             raw.get('opacity_envelope_curve'))
         img_entry['position_envelope_curve'] = _validate_position_envelope_curve(
@@ -1021,6 +1139,10 @@ def validate_layers(layers, duration):
             raw.get('rotation_envelope'), end - start)
         if img_rotation_envelope is not None:
             img_entry['rotation_envelope'] = img_rotation_envelope
+        img_size_envelope = _validate_size_envelope(
+            raw.get('size_envelope'), end - start)
+        if img_size_envelope is not None:
+            img_entry['size_envelope'] = img_size_envelope
         result['images'].append(img_entry)
     for raw in audio:
         if not isinstance(raw, dict):
@@ -1097,7 +1219,14 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
         cmd.extend(['-i', item['path']])
     for index, item in enumerate(image_layers):
         slot = idx + index
-        scale_width = max(2, 2 * round(width * item['width'] / 2))
+        size_envelope = item.get('size_envelope')
+        # With a size envelope the layer is scaled ONCE to the widest
+        # keyframe and the geq segment below samples it smaller per
+        # frame (center-anchored): shrinking from the max keeps every
+        # frame at or below the best available resolution.
+        base_width = (max(kf['width'] for kf in size_envelope)
+                      if size_envelope else item['width'])
+        scale_width = max(2, 2 * round(width * base_width / 2))
         envelope = item.get('opacity_envelope')
         # The envelope is absolute: with one, the fixed opacity must
         # not pre-scale the alpha channel (aa=1 keeps the source alpha
@@ -1107,6 +1236,33 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
             f'[{slot}:v]scale={scale_width}:-2:flags=lanczos,'
             f'format=rgba,colorchannelmixer=aa={opacity:.4f}'
         )
+        if size_envelope:
+            # Per-frame size via geq coordinate sampling: the `scale`
+            # filter with eval=frame does not re-evaluate w/h between
+            # frames on this FFmpeg 6.1.1 (measured in
+            # fusion-v2-rotation), but geq CAN sample the source at
+            # per-frame coordinates -- the route the flip and rotation
+            # envelopes already use. The canvas is the max-size frame;
+            # at factor f the source is sampled around the center and
+            # everything outside the shrunk image is cut by an explicit
+            # bounds guard (geq clamps out-of-range coordinates to the
+            # edge, measured raw: without the guard a f=0.5 shrink
+            # still paints the full canvas). Raw probe on this FFmpeg:
+            # f=1 -> bbox 112x38, f=0.5 -> 56x18 with the center exact,
+            # switching exactly at the keyframe time.
+            width_expr = size_envelope_expression(
+                size_envelope, start=item.get('start') or 0,
+                curve=item.get('size_envelope_curve') or 'linear')
+            factor = f"({width_expr}/{base_width:.4f})"
+            sx = f"(W/2+(X-W/2)/{factor})"
+            sy = f"(H/2+(Y-H/2)/{factor})"
+            inside = (f"(1-lt({sx},0))*(1-gt({sx},W-1))"
+                      f"*(1-lt({sy},0))*(1-gt({sy},H-1))")
+            chain += (
+                f",geq=r='if({inside},r({sx},{sy}),0)':"
+                f"g='if({inside},g({sx},{sy}),0)':"
+                f"b='if({inside},b({sx},{sy}),0)':"
+                f"a='if({inside},alpha({sx},{sy}),0)'")
         flip_envelope = item.get('flip_envelope')
         if flip_envelope:
             # Per-frame mirror: hflip/vflip have no per-frame eval,
@@ -1185,6 +1341,12 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
                 f":ow='ceil(hypot(iw,ih))':oh='ceil(hypot(iw,ih))'"
                 f':c=none'
             )
+        centered = bool(rotation or rotation_envelope or size_envelope)
+        if centered and scaled_h is None:
+            # Center-anchored placement needs the scaled height: probe
+            # it from the real file, as the rotation branches do.
+            src_w, src_h = image_size(item['path'])
+            scaled_h = max(2, 2 * round(scale_width * src_h / src_w / 2))
         filters.append(chain + f'[layerimg{index}]')
         out = f'[vextra{index}]'
         position_envelope = item.get('position_envelope')
@@ -1195,7 +1357,7 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
             pos_x, pos_y = position_envelope_expressions(
                 position_envelope, start=item.get('start') or 0,
                 curve=item.get('position_envelope_curve') or 'linear')
-            if rotation or rotation_envelope:
+            if centered:
                 # Center-anchored: the envelope point is the image
                 # center; w/h are the rotated canvas dimensions.
                 overlay_position = (
@@ -1206,7 +1368,7 @@ def compose_layers(cmd, filters, current_video, current_audio, *, first_input, l
             else:
                 overlay_position = (
                     f"x='(W-w)*({pos_x})':y='(H-h)*({pos_y})'")
-        elif rotation or rotation_envelope:
+        elif centered:
             overlay_position = (
                 f"x='((W-{scale_width})*{item['x']:.4f}"
                 f"+{scale_width}/2)-w/2'"

@@ -108,6 +108,8 @@ class StudioDocument:
                   rotation=0, flip='none', flip_envelope=None,
                   rotation_envelope=None,
                   rotation_envelope_curve='linear',
+                  size_envelope=None,
+                  size_envelope_curve='linear',
                   opacity_envelope=None, opacity_envelope_curve='linear',
                   position_envelope=None,
                   position_envelope_curve='linear'):
@@ -121,6 +123,7 @@ class StudioDocument:
                  'fade_out_curve': fade_out_curve,
                  'opacity_envelope_curve': opacity_envelope_curve,
                  'rotation_envelope_curve': rotation_envelope_curve,
+                 'size_envelope_curve': size_envelope_curve,
                  'position_envelope_curve': position_envelope_curve}
         if opacity_envelope is not None:
             entry['opacity_envelope'] = opacity_envelope
@@ -130,6 +133,8 @@ class StudioDocument:
             entry['flip_envelope'] = flip_envelope
         if rotation_envelope is not None:
             entry['rotation_envelope'] = rotation_envelope
+        if size_envelope is not None:
+            entry['size_envelope'] = size_envelope
         self.change(lambda: self.layers['images'].append(entry))
 
     def add_audio(self, source, *, start=0, source_start=0, duration=None, gain=.35,

@@ -34,7 +34,7 @@ from .phase2 import apply_timeline
 from .project import create_project
 from .profiles import GUEST_SLUG, ProfileManager
 from .studio_model import StudioDocument
-from .waveform import audio_peaks, peaks_for_layer
+from .waveform import audio_peaks, peaks_for_layer_stereo
 from .audio_meters import classify_db, db_to_fraction, levels_for_layer, summarize_levels
 from .composition_layers import FADE_CURVES, FLIP_MODES, gain_at, layer_gain_at
 from .caption_styles import CAPTION_STYLES
@@ -132,7 +132,7 @@ class LayerWaveformWorker(QThread):
 
     def run(self):
         try:
-            data = peaks_for_layer(self.layer)
+            data = peaks_for_layer_stereo(self.layer)
         except Exception:
             data = []
         self.finished_layer.emit(self.index, data)
@@ -385,17 +385,33 @@ class TimelineCanvas(QGraphicsView):
                     n=len(wave)
                     span=max(0,round(w/3))
                     if span:
-                        center=y+(self.ROW-12)-12
+                        # Stereo wave (fusion-a3-qt-stereo-waveform): the
+                        # worker now delivers per-channel peaks already
+                        # scaled by the pan (peaks_for_layer_stereo), so the
+                        # left channel paints on its own upper lane and the
+                        # right on the lower lane; a hard pan leaves the
+                        # silenced lane flat, exactly as the render sounds.
+                        # Plain-number entries (older data) keep the mono
+                        # painting on the upper lane only.
+                        lanes=((y+(self.ROW-12)-21,'#3DF5CC','left'),
+                               (y+(self.ROW-12)-10,'#7FB2FF','right'))
                         for k in range(span):
                             pos=int((k+.5)/span*n)
                             if 0 <= pos < n:
                                 rel=(k+.5)/span*music['duration']
                                 effective=layer_gain_at(music,rel)
-                                amp=wave[pos]*min(1.0,effective)
+                                entry=wave[pos]
                                 wx=x+(k+.5)/span*w
-                                amplitude=max(1.0,amp*11)
-                                scene.addLine(wx,center-amplitude,wx,center+amplitude,
-                                              QPen(QColor('#3DF5CC'),1.6))
+                                for center,color,key in lanes:
+                                    if isinstance(entry,dict):
+                                        amp=float(entry.get(key,0.0) or 0.0)*min(1.0,effective)
+                                    elif key=='left':
+                                        amp=float(entry)*min(1.0,effective)
+                                    else:
+                                        continue
+                                    amplitude=max(1.0,amp*5.5)
+                                    scene.addLine(wx,center-amplitude,wx,center+amplitude,
+                                                  QPen(QColor(color),1.6))
                 meter=self.layer_meters.get(layer_index)
                 if meter:
                     summary=summarize_levels(meter)

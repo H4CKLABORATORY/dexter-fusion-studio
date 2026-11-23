@@ -88,7 +88,10 @@ class TimelineFadeCurveLabelTests(unittest.TestCase):
     def test_exponential_fade_in_labels_its_curve(self):
         texts, tips = self._paint([_layer(
             fade_in=2.0, fade_in_curve='exponential')])
-        self.assertTrue(any('fade 0%–80%  curva exp' in t
+        # Pin mecanico (pieza fusion-a3-timeline-fade-side-label):
+        # el segmento de fade ahora nombra lado y duracion entre el
+        # rango y la curva ('fade 0%-80%  ent 2.0s  curva exp').
+        self.assertTrue(any('fade 0%–80%  ent 2.0s  curva exp' in t
                              for t in texts), texts)
         self.assertTrue(any('curva de fade de entrada exponencial' in t
                              for t in tips), tips)

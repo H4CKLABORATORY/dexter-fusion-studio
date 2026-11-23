@@ -504,8 +504,19 @@ class TimelineCanvas(QGraphicsView):
                     gain_tip=f' · volumen env {gain_low:.2f}–{gain_high:.2f}'
                     gain_label=f'  env {gain_low:.0%}–{gain_high:.0%}'
                 elif ((music.get('fade_in') or 0) or (music.get('fade_out') or 0)) and gain_low!=gain_high:
-                    gain_tip=f' · volumen fade {gain_low:.2f}–{gain_high:.2f}'
-                    gain_label=f'  fade {gain_low:.0%}–{gain_high:.0%}'
+                    fade_in_s=float(music.get('fade_in') or 0)
+                    fade_out_s=float(music.get('fade_out') or 0)
+                    if fade_in_s and fade_out_s:
+                        fade_side_label=f'  ent {fade_in_s:.1f}s sal {fade_out_s:.1f}s'
+                        fade_side_tip=f'fades de entrada {fade_in_s:.2f} s y salida {fade_out_s:.2f} s'
+                    elif fade_in_s:
+                        fade_side_label=f'  ent {fade_in_s:.1f}s'
+                        fade_side_tip=f'fade de entrada {fade_in_s:.2f} s'
+                    else:
+                        fade_side_label=f'  sal {fade_out_s:.1f}s'
+                        fade_side_tip=f'fade de salida {fade_out_s:.2f} s'
+                    gain_tip=f' · volumen fade {gain_low:.2f}–{gain_high:.2f} ({fade_side_tip})'
+                    gain_label=f'  fade {gain_low:.0%}–{gain_high:.0%}'+fade_side_label
                 else:
                     gain_tip=f' · volumen {music["gain"]:.2f}'
                     gain_label=f'  {music["gain"]:.0%}'

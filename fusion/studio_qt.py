@@ -457,9 +457,27 @@ class TimelineCanvas(QGraphicsView):
                 else:
                     v2_envcurve_label=''
                     v2_envcurve_tip=''
-                node.setToolTip('Overlay exportable: '+Path(image['path']).name+opacity_tip+flip_tip+rotation_tip+position_tip+size_tip+v2_envcurve_tip)
+                v2_fade_curves=layer_fade_curves(image)
+                if v2_fade_curves:
+                    v2_fade_shorts='/'.join(dict.fromkeys(
+                        _FADE_CURVE_SHORT[c] for _,c in v2_fade_curves))
+                    v2_fadecurve_label=f'  curva {v2_fade_shorts}'
+                    if len(v2_fade_curves)==1:
+                        side,curve=v2_fade_curves[0]
+                        v2_fadecurve_tip=(f' \u00b7 curva de fade de '
+                            f'{"entrada" if side=="in" else "salida"} '
+                            f'{_FADE_CURVE_LONG[curve]}')
+                    else:
+                        v2_fadecurve_tip=' \u00b7 curvas de fade '+', '.join(
+                            f'{"entrada" if side=="in" else "salida"} '
+                            f'{_FADE_CURVE_LONG[curve]}'
+                            for side,curve in v2_fade_curves)
+                else:
+                    v2_fadecurve_label=''
+                    v2_fadecurve_tip=''
+                node.setToolTip('Overlay exportable: '+Path(image['path']).name+opacity_tip+flip_tip+rotation_tip+position_tip+size_tip+v2_envcurve_tip+v2_fadecurve_tip)
                 node.setData(1,('images',layer_index))
-                label_item=self._t('▧  '+Path(image['path']).name[:23]+opacity_label+flip_label+rotation_label+position_label+size_label+v2_envcurve_label,x+6,y+7,'#FFFFFF',9,True)
+                label_item=self._t('▧  '+Path(image['path']).name[:23]+opacity_label+flip_label+rotation_label+position_label+size_label+v2_envcurve_label+v2_fadecurve_label,x+6,y+7,'#FFFFFF',9,True)
                 label_item.setData(1,('images',layer_index))
             for layer_index,music in enumerate(self.document.layers['audio']):
                 x=self.HEAD+music['start']*self.pixels_per_second

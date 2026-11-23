@@ -950,7 +950,7 @@ _FADE_CURVE_LONG = {'linear': 'lineal', 'exponential': 'exponencial',
 
 
 def layer_fade_curves(layer):
-    """Non-linear curves of the ACTIVE fades of a validated A3 layer.
+    """Non-linear curves of the ACTIVE fades of a validated layer.
 
     Returns a list of (side, curve) in fade-in then fade-out order,
     keeping only fades that actually run (duration > 0) with a curve
@@ -960,7 +960,10 @@ def layer_fade_curves(layer):
     layers with the same fade range can sound very different; the
     range alone does not state the curve. Linear curves and inactive
     fades contribute nothing, so a layer without non-linear active
-    fades returns an empty list.
+    fades returns an empty list. The same keys drive the V2 image
+    fades, where they shape the effective opacity via
+    layer_opacity_at (a 2 s fade-in at 0.5 s: opacity 0.25 linear,
+    0.0625 exponential, 0.50 logarithmic, 0.1562 smooth).
     """
     found = []
     for side, fade_key, curve_key in (

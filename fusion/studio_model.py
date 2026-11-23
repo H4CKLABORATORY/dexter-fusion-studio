@@ -63,6 +63,13 @@ class StudioDocument:
                        self.project.get('effects', 'clean'), 1.0, 'Grabación original')
         ]
         self.caption_style = saved.get('caption_style', 'classic') if saved else 'classic'
+        # Transition of the saved timeline
+        # (fusion-qt-save-cut-style-preservation): phase2 can
+        # generate 'fade'/'crossfade' timelines; the Qt model must
+        # carry both fields through save() instead of resetting
+        # them to 'hard'/0.25 and silently dropping the transition.
+        self.cut_style = saved.get('cut_style', 'hard') if saved else 'hard'
+        self.transition_seconds = float(saved.get('transition_seconds', 0.25)) if saved else 0.25
         self.layers = deepcopy(saved.get('layers', {'images': [], 'audio': []})) if saved else {'images': [], 'audio': []}
         self._undo = []
         self._redo = []
@@ -75,6 +82,13 @@ class StudioDocument:
     def validate(self):
         if not 1 <= len(self.clips) <= 100:
             raise ValueError('El proyecto admite entre 1 y 100 segmentos.')
+        # Same gate phase2.validate_timeline applies to the file
+        # this document writes: an unknown style or an out-of-range
+        # transition is rejected at open, never carried silently.
+        if self.cut_style not in ('hard', 'fade', 'crossfade'):
+            raise ValueError('Transición inválida.')
+        if not 0.05 <= float(self.transition_seconds) <= 1.5:
+            raise ValueError('Transición fuera de rango.')
         total = self.media_info['duration'] + 0.05
         for clip in self.clips:
             if not 0 <= clip.start < clip.end <= total:
@@ -246,7 +260,7 @@ class StudioDocument:
             'profile': self.project.get('profile', 'freefire_short'),
             'effects': self.project.get('effects', 'clean'),
             'composition': self.project.get('composition', 'fit'),
-            'cut_style': 'hard', 'transition_seconds': 0.25,
+            'cut_style': self.cut_style, 'transition_seconds': self.transition_seconds,
             'caption_style': self.caption_style,
             'clips': [c.as_dict(i) for i, c in enumerate(self.clips, 1)],
             'layers': deepcopy(self.layers),

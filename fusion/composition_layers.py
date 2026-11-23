@@ -1002,6 +1002,34 @@ def layer_envelope_curves(layer):
     return found
 
 
+def layer_v2_envelope_curves(layer):
+    """Non-linear curves of the PRESENT V2 envelopes of a validated layer.
+
+    Returns a list of (kind, curve) in opacity, position, rotation
+    then size order, keeping only envelopes that actually exist (a
+    non-empty keyframe list) with a curve other than 'linear'. An
+    envelope's curve shapes every segment (at t=1 of a 0 -> 90
+    degree rotation envelope over 4 s the effective rotation is
+    22.5 linear, 5.625 exponential, 45.0 logarithmic), so two
+    layers with the same envelope ranges can look very different;
+    the ranges alone do not state the curves. Linear curves and
+    absent envelopes contribute nothing, so a layer without
+    non-linear present V2 envelopes returns an empty list.
+    """
+    found = []
+    for kind, envelope_key, curve_key in (
+            ('opacity', 'opacity_envelope', 'opacity_envelope_curve'),
+            ('position', 'position_envelope', 'position_envelope_curve'),
+            ('rotation', 'rotation_envelope', 'rotation_envelope_curve'),
+            ('size', 'size_envelope', 'size_envelope_curve')):
+        if not layer.get(envelope_key):
+            continue
+        curve = layer.get(curve_key) or 'linear'
+        if curve in _FADE_CURVE_SHORT and curve != 'linear':
+            found.append((kind, curve))
+    return found
+
+
 def layer_flip_modes(layer):
     """Distinct effective flip modes of a validated V2 layer, in visit order.
 

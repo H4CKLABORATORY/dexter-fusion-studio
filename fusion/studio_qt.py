@@ -44,6 +44,7 @@ from .composition_layers import (FADE_CURVES, FLIP_MODES,
                                  layer_fade_curves, layer_flip_modes,
                                  layer_gain_at, layer_gain_range,
                                  layer_opacity_range, layer_pan_range,
+                                 layer_v2_envelope_curves,
                                  layer_position_range,
                                  layer_rotation_range,
                                  layer_width_range)
@@ -438,9 +439,27 @@ class TimelineCanvas(QGraphicsView):
                 else:
                     size_tip=''
                     size_label=''
-                node.setToolTip('Overlay exportable: '+Path(image['path']).name+opacity_tip+flip_tip+rotation_tip+position_tip+size_tip)
+                v2_env_curves=layer_v2_envelope_curves(image)
+                if v2_env_curves:
+                    v2_env_shorts='/'.join(dict.fromkeys(
+                        _FADE_CURVE_SHORT[c] for _,c in v2_env_curves))
+                    v2_envcurve_label=f'  envcurva {v2_env_shorts}'
+                    _V2_ENV_LONG={'opacity':'opacidad','position':'posición',
+                                  'rotation':'rotación','size':'tamaño'}
+                    if len(v2_env_curves)==1:
+                        kind,curve=v2_env_curves[0]
+                        v2_envcurve_tip=(f' · curva de envolvente de '
+                            f'{_V2_ENV_LONG[kind]} {_FADE_CURVE_LONG[curve]}')
+                    else:
+                        v2_envcurve_tip=' · curvas de envolvente '+', '.join(
+                            f'{_V2_ENV_LONG[kind]} {_FADE_CURVE_LONG[curve]}'
+                            for kind,curve in v2_env_curves)
+                else:
+                    v2_envcurve_label=''
+                    v2_envcurve_tip=''
+                node.setToolTip('Overlay exportable: '+Path(image['path']).name+opacity_tip+flip_tip+rotation_tip+position_tip+size_tip+v2_envcurve_tip)
                 node.setData(1,('images',layer_index))
-                label_item=self._t('▧  '+Path(image['path']).name[:23]+opacity_label+flip_label+rotation_label+position_label+size_label,x+6,y+7,'#FFFFFF',9,True)
+                label_item=self._t('▧  '+Path(image['path']).name[:23]+opacity_label+flip_label+rotation_label+position_label+size_label+v2_envcurve_label,x+6,y+7,'#FFFFFF',9,True)
                 label_item.setData(1,('images',layer_index))
             for layer_index,music in enumerate(self.document.layers['audio']):
                 x=self.HEAD+music['start']*self.pixels_per_second

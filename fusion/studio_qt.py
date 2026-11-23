@@ -37,8 +37,10 @@ from .studio_model import StudioDocument
 from .waveform import audio_peaks, peaks_for_layer_stereo
 from .audio_meters import (classify_db, db_to_fraction, levels_for_layer,
                            summarize_levels, summarize_levels_stereo)
-from .composition_layers import (FADE_CURVES, FLIP_MODES, _FLIP_LONG,
-                                 _FLIP_SHORT, gain_at, layer_flip_modes,
+from .composition_layers import (FADE_CURVES, FLIP_MODES,
+                                 _FADE_CURVE_LONG, _FADE_CURVE_SHORT,
+                                 _FLIP_LONG, _FLIP_SHORT, gain_at,
+                                 layer_fade_curves, layer_flip_modes,
                                  layer_gain_at, layer_gain_range,
                                  layer_opacity_range, layer_pan_range,
                                  layer_position_range,
@@ -455,6 +457,24 @@ class TimelineCanvas(QGraphicsView):
                 else:
                     gain_tip=f' · volumen {music["gain"]:.2f}'
                     gain_label=f'  {music["gain"]:.0%}'
+                fade_curves=layer_fade_curves(music)
+                if fade_curves:
+                    curve_shorts='/'.join(dict.fromkeys(
+                        _FADE_CURVE_SHORT[c] for _,c in fade_curves))
+                    curve_label=f'  curva {curve_shorts}'
+                    if len(fade_curves)==1:
+                        side,curve=fade_curves[0]
+                        curve_tip=(f' · curva de fade de '
+                            f'{"entrada" if side=="in" else "salida"} '
+                            f'{_FADE_CURVE_LONG[curve]}')
+                    else:
+                        curve_tip=' · curvas de fade '+', '.join(
+                            f'{"entrada" if side=="in" else "salida"} '
+                            f'{_FADE_CURVE_LONG[curve]}'
+                            for side,curve in fade_curves)
+                else:
+                    curve_label=''
+                    curve_tip=''
                 pan_low,pan_high=layer_pan_range(music)
                 pan_tip=(f' · pan env {pan_low:+.2f}–{pan_high:+.2f}'
                          if music.get('pan_envelope')
@@ -465,10 +485,10 @@ class TimelineCanvas(QGraphicsView):
                            else f'  pan {pan_low:+.2f}'
                            if pan_low or pan_high else '')
                 node.setToolTip('Música exportable: '+Path(music['path']).name+
-                    gain_tip+pan_tip)
+                    gain_tip+curve_tip+pan_tip)
                 node.setData(1,('audio',layer_index))
                 label_item=self._t('♫  '+Path(music['path']).name[:22]+
-                    gain_label+pan_label,
+                    gain_label+curve_label+pan_label,
                     x+6,y+8,'#EDFFFA',9,True)
                 label_item.setData(1,('audio',layer_index))
                 wave=self.layer_waveforms.get(layer_index)

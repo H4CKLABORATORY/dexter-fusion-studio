@@ -943,6 +943,38 @@ _FLIP_SHORT = {'none': '', 'horizontal': 'H', 'vertical': 'V', 'both': 'HV'}
 _FLIP_LONG = {'none': 'ninguno', 'horizontal': 'horizontal',
                'vertical': 'vertical', 'both': 'ambos'}
 
+_FADE_CURVE_SHORT = {'linear': 'lin', 'exponential': 'exp',
+                     'logarithmic': 'log', 'smooth': 'smooth'}
+_FADE_CURVE_LONG = {'linear': 'lineal', 'exponential': 'exponencial',
+                    'logarithmic': 'logarítmica', 'smooth': 'suave'}
+
+
+def layer_fade_curves(layer):
+    """Non-linear curves of the ACTIVE fades of a validated A3 layer.
+
+    Returns a list of (side, curve) in fade-in then fade-out order,
+    keeping only fades that actually run (duration > 0) with a curve
+    other than 'linear'. A fade's curve shapes its ramp (at the
+    midpoint of a 2 s fade-in on a 0.8-gain layer the effective gain
+    is 0.40 linear, 0.20 exponential, 0.57 logarithmic), so two
+    layers with the same fade range can sound very different; the
+    range alone does not state the curve. Linear curves and inactive
+    fades contribute nothing, so a layer without non-linear active
+    fades returns an empty list.
+    """
+    found = []
+    for side, fade_key, curve_key in (
+            ('in', 'fade_in', 'fade_in_curve'),
+            ('out', 'fade_out', 'fade_out_curve')):
+        try:
+            fade = float(layer.get(fade_key) or 0)
+        except (TypeError, ValueError):
+            continue
+        curve = layer.get(curve_key) or 'linear'
+        if fade > 0 and curve in _FADE_CURVE_SHORT and curve != 'linear':
+            found.append((side, curve))
+    return found
+
 
 def layer_flip_modes(layer):
     """Distinct effective flip modes of a validated V2 layer, in visit order.

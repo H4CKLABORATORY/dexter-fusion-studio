@@ -330,7 +330,12 @@ class TimelineCanvas(QGraphicsView):
                 box.setPen(QPen(QColor('#8EEFE2' if selected else '#4FA6D3'), 2 if selected else 1))
                 box.setFlag(QGraphicsRectItem.GraphicsItemFlag.ItemIsSelectable, True)
                 box.setData(0, index)
-                box.setToolTip(f'{clip.label}\nFuente {format_time(clip.start)} a {format_time(clip.end)}\nEfecto: {clip.effect}')
+                zoom_value = float(getattr(clip, 'zoom', 1.0) or 1.0)
+                zoom_tip = (f'\nZoom: {zoom_value:.2f}\u00d7'
+                            if zoom_value > 1.001 else '')
+                zoom_label = (f'  \u00b7  zoom {zoom_value:.2f}\u00d7'
+                              if zoom_value > 1.001 else '')
+                box.setToolTip(f'{clip.label}\nFuente {format_time(clip.start)} a {format_time(clip.end)}\nEfecto: {clip.effect}' + zoom_tip)
                 scene.addItem(box)
                 if self.thumbnail is not None and not self.thumbnail.isNull() and w >= 45:
                     pic = self.thumbnail.scaled(
@@ -343,7 +348,7 @@ class TimelineCanvas(QGraphicsView):
                 title.setBrush(QBrush(QColor('#FFFFFF')))
                 title.setFont(QFont('Segoe UI', 10, QFont.Weight.DemiBold))
                 title.setPos(9, 5)
-                stamp = QGraphicsSimpleTextItem(f'{duration:.1f}s  ·  {clip.effect}', box)
+                stamp = QGraphicsSimpleTextItem(f'{duration:.1f}s  ·  {clip.effect}' + zoom_label, box)
                 stamp.setBrush(QBrush(QColor('#D2F9FF')))
                 stamp.setFont(QFont('Segoe UI', 9))
                 stamp.setPos(9, 24)

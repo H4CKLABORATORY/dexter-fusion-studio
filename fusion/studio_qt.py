@@ -1373,7 +1373,14 @@ class StudioWindow(QMainWindow):
         selected=self.timeline.selected_index
         if doc and 0 <= selected < len(doc.clips):
             clip=doc.clips[selected]
-            self.clip_info.setText(f'{clip.label}\n{format_time(clip.start)} → {format_time(clip.end)}\nDuración {clip.duration:.2f}s')
+            info_parts=[]
+            if clip.effect!='clean':
+                info_parts.append(f'Efecto: {clip.effect}')
+            zoom_value=float(getattr(clip,'zoom',1.0) or 1.0)
+            if zoom_value>1.001:
+                info_parts.append(f'Zoom: {zoom_value:.2f}×')
+            info_extra=(('\n' + ' · '.join(info_parts)) if info_parts else '')
+            self.clip_info.setText(f'{clip.label}\n{format_time(clip.start)} → {format_time(clip.end)}\nDuración {clip.duration:.2f}s' + info_extra)
             self.effect_combo.setCurrentIndex(max(0,self.effect_combo.findData(clip.effect)))
             self.zoom_spin.setValue(clip.zoom)
             self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264")

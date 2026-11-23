@@ -976,6 +976,32 @@ def layer_fade_curves(layer):
     return found
 
 
+def layer_envelope_curves(layer):
+    """Non-linear curves of the PRESENT A3 envelopes of a validated layer.
+
+    Returns a list of (kind, curve) in gain then pan order, keeping
+    only envelopes that actually exist (a non-empty keyframe list)
+    with a curve other than 'linear'. An envelope's curve shapes
+    every segment (at t=1 of a 0 -> 1 gain envelope over 4 s the
+    effective gain is 0.25 linear, 0.0625 exponential, 0.50
+    logarithmic), so two layers with the same envelope range can
+    sound very different; the range alone does not state the curve.
+    Linear curves and absent envelopes contribute nothing, so a
+    layer without non-linear present envelopes returns an empty
+    list.
+    """
+    found = []
+    for kind, envelope_key, curve_key in (
+            ('gain', 'gain_envelope', 'gain_envelope_curve'),
+            ('pan', 'pan_envelope', 'pan_envelope_curve')):
+        if not layer.get(envelope_key):
+            continue
+        curve = layer.get(curve_key) or 'linear'
+        if curve in _FADE_CURVE_SHORT and curve != 'linear':
+            found.append((kind, curve))
+    return found
+
+
 def layer_flip_modes(layer):
     """Distinct effective flip modes of a validated V2 layer, in visit order.
 

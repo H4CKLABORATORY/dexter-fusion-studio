@@ -540,11 +540,18 @@ class TimelineCanvas(QGraphicsView):
                            if music.get('pan_envelope')
                            else f'  pan {pan_low:+.2f}'
                            if pan_low or pan_high else '')
+                source_start=music.get('source_start') or 0
+                if source_start:
+                    source_tip=f' · inicio en el archivo {source_start:.2f} s'
+                    source_label=f'  desde {source_start:.1f}s'
+                else:
+                    source_tip=''
+                    source_label=''
                 node.setToolTip('Música exportable: '+Path(music['path']).name+
-                    gain_tip+curve_tip+envcurve_tip+pan_tip)
+                    gain_tip+curve_tip+envcurve_tip+pan_tip+source_tip)
                 node.setData(1,('audio',layer_index))
                 label_item=self._t('♫  '+Path(music['path']).name[:22]+
-                    gain_label+curve_label+envcurve_label+pan_label,
+                    gain_label+curve_label+envcurve_label+pan_label+source_label,
                     x+6,y+8,'#EDFFFA',9,True)
                 label_item.setData(1,('audio',layer_index))
                 wave=self.layer_waveforms.get(layer_index)

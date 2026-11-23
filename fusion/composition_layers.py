@@ -1236,6 +1236,42 @@ def layer_width_at(layer, t):
                    curve=layer.get('size_envelope_curve') or 'linear')
 
 
+def layer_width_range(layer):
+    """(min, max) effective relative width of a validated V2 layer.
+
+    The size envelope replaces the fixed width in the render, so a
+    single 'width' number misstates a layer whose width sweeps (an
+    envelope 0.20 -> 0.60 over a fixed width 0.24 passes through the
+    middle, it is not at its fixed width). Envelope segments are
+    monotonic between their endpoints (every curve shape in the
+    fade-curve family is monotonic on 0..1), so the extrema of
+    layer_width_at over the layer occur at its start, its end and
+    the envelope keyframe times (layer-local, shifted by the layer
+    start); evaluating exactly those points gives the true range
+    the render will emit. Without a usable span, the width at the
+    layer start is both bounds (layer_width_at's own contract:
+    outside its window the fixed width holds).
+    """
+    try:
+        start = float(layer.get('start') or 0)
+        end = float(layer.get('end'))
+    except (TypeError, ValueError):
+        start, end = 0.0, 0.0
+    if not math.isfinite(start) or not math.isfinite(end) or end <= start:
+        value = layer_width_at(layer, start)
+        return (value, value)
+    times = {start, end}
+    for keyframe in layer.get('size_envelope') or []:
+        try:
+            t = float(keyframe.get('t'))
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if math.isfinite(t) and 0.0 <= t <= end - start:
+            times.add(start + t)
+    values = [layer_width_at(layer, t) for t in sorted(times)]
+    return (min(values), max(values))
+
+
 def image_fade_expression(item):
     """FFmpeg expression for a V2 layer's fade multiplier over time.
 

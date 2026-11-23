@@ -42,7 +42,8 @@ from .composition_layers import (FADE_CURVES, FLIP_MODES, _FLIP_LONG,
                                  layer_gain_at, layer_gain_range,
                                  layer_opacity_range, layer_pan_range,
                                  layer_position_range,
-                                 layer_rotation_range)
+                                 layer_rotation_range,
+                                 layer_width_range)
 from .caption_styles import CAPTION_STYLES
 from .director import parse_prompt, render_motion
 
@@ -421,9 +422,22 @@ class TimelineCanvas(QGraphicsView):
                 else:
                     position_tip=''
                     position_label=''
-                node.setToolTip('Overlay exportable: '+Path(image['path']).name+opacity_tip+flip_tip+rotation_tip+position_tip)
+                size_low,size_high=layer_width_range(image)
+                if image.get('size_envelope') and (size_low!=0.24 or size_high!=0.24):
+                    size_tip=f' · tamaño env {size_low:.2f}–{size_high:.2f}'
+                    size_label=f'  tam env {size_low:.0%}–{size_high:.0%}'
+                elif size_low!=size_high:
+                    size_tip=f' · tamaño {size_low:.2f}–{size_high:.2f}'
+                    size_label=f'  tam {size_low:.0%}–{size_high:.0%}'
+                elif size_low!=0.24:
+                    size_tip=f' · tamaño {size_low:.2f}'
+                    size_label=f'  tam {size_low:.0%}'
+                else:
+                    size_tip=''
+                    size_label=''
+                node.setToolTip('Overlay exportable: '+Path(image['path']).name+opacity_tip+flip_tip+rotation_tip+position_tip+size_tip)
                 node.setData(1,('images',layer_index))
-                label_item=self._t('▧  '+Path(image['path']).name[:23]+opacity_label+flip_label+rotation_label+position_label,x+6,y+7,'#FFFFFF',9,True)
+                label_item=self._t('▧  '+Path(image['path']).name[:23]+opacity_label+flip_label+rotation_label+position_label+size_label,x+6,y+7,'#FFFFFF',9,True)
                 label_item.setData(1,('images',layer_index))
             for layer_index,music in enumerate(self.document.layers['audio']):
                 x=self.HEAD+music['start']*self.pixels_per_second

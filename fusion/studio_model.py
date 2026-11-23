@@ -223,6 +223,30 @@ class StudioDocument:
                 clip.zoom = float(zoom)
         self.change(act)
 
+    def set_transition(self, *, cut_style=None, transition_seconds=None):
+        # Transition choice (fusion-qt-transition-controls): the
+        # previous piece made save() preserve cut_style /
+        # transition_seconds, but they could only arrive from
+        # phase2 or a hand-edited file -- the Qt editor had no way
+        # to CHOOSE them. Assignment is direct, like caption_style
+        # (the undo snapshot holds clips and layers), and every
+        # gate is checked BEFORE assigning, so a rejected choice
+        # leaves the previous transition untouched.
+        style = self.cut_style if cut_style is None else cut_style
+        seconds = (self.transition_seconds if transition_seconds is None
+                   else float(transition_seconds))
+        if style not in ('hard', 'fade', 'crossfade'):
+            raise ValueError('Transición inválida.')
+        if not 0.05 <= seconds <= 1.5:
+            raise ValueError('Transición fuera de rango.')
+        # phase2.validate_timeline's crossfade gate, applied at
+        # pick time instead of failing later at save/export.
+        if style == 'crossfade' and len(self.clips) > 1:
+            if any(c.duration < 2 * seconds for c in self.clips):
+                raise ValueError('Para crossfade cada clip debe durar al menos 2 veces la transición')
+        self.cut_style = style
+        self.transition_seconds = seconds
+
     def trim(self, index, *, start=None, end=None):
         def act():
             clip = self.clips[index]

@@ -1082,6 +1082,23 @@ class StudioWindow(QMainWindow):
         cv.addWidget(self.caption_combo)
         cv.addWidget(label('Karaoke/Punch requieren un SRT; la duración por palabra es estimada.'))
         box.addWidget(captions)
+        transition_box=QGroupBox('Transición entre clips')
+        tv=QVBoxLayout(transition_box)
+        tv.addWidget(label('Estilo de transición'))
+        self.transition_combo=QComboBox()
+        for text_option,key in [('Corte seco','hard'),('Fundido','fade'),('Fundido cruzado','crossfade')]:
+            self.transition_combo.addItem(text_option,key)
+        tv.addWidget(self.transition_combo)
+        tv.addWidget(label('Duración de la transición (s)'))
+        self.transition_spin=QDoubleSpinBox()
+        self.transition_spin.setRange(0.05,1.5)
+        self.transition_spin.setDecimals(2)
+        self.transition_spin.setSingleStep(.05)
+        tv.addWidget(self.transition_spin)
+        apply_transition_btn=QPushButton('Aplicar transición')
+        apply_transition_btn.clicked.connect(self.apply_transition)
+        tv.addWidget(apply_transition_btn)
+        box.addWidget(transition_box)
         layers_panel=QGroupBox('Pistas reales V2 · A3')
         lv=QVBoxLayout(layers_panel)
         self.layer_list=QListWidget()
@@ -1385,6 +1402,8 @@ class StudioWindow(QMainWindow):
             self.zoom_spin.setValue(clip.zoom)
             self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264")
             self.caption_combo.setCurrentIndex(max(0,self.caption_combo.findData(doc.caption_style)))
+            self.transition_combo.setCurrentIndex(max(0,self.transition_combo.findData(doc.cut_style)))
+            self.transition_spin.setValue(float(doc.transition_seconds))
         else:
             self.clip_info.setText('Importa un archivo y selecciona un clip.')
         self._refresh_layers()
@@ -1562,6 +1581,16 @@ class StudioWindow(QMainWindow):
             self._refresh()
         except Exception as exc:
             QMessageBox.warning(self,'Inspector',str(exc))
+
+    def apply_transition(self):
+        if not self.document:
+            return
+        try:
+            self.document.set_transition(cut_style=self.transition_combo.currentData(),transition_seconds=self.transition_spin.value())
+            self.timeline.redraw()
+            self._refresh()
+        except Exception as exc:
+            QMessageBox.warning(self,'Transición',str(exc))
 
     def split_at_player(self):
         if not self.document:

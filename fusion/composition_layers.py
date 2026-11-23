@@ -396,10 +396,12 @@ def layer_gain_range(layer):
     fixed gain .35 and an envelope 0 -> 1 sounds 0..100 %, not 35 %).
     Envelope segments and fade ramps are monotonic between their
     endpoints (every curve shape is monotonic on 0..1), so the
-    extrema of layer_gain_at over the layer occur at t=0, t=duration
-    and the envelope keyframe times; evaluating exactly those points
-    gives the true range the render will emit. Without a usable
-    duration, the gain at t=0 is both bounds.
+    extrema of layer_gain_at over the layer occur at t=0, t=duration,
+    the envelope keyframe times and the fade boundaries; evaluating
+    exactly those points gives the true range the render will emit.
+    (The fade boundaries matter: with both fades the gain is 0 at
+    both ends and peaks between them.) Without a usable duration,
+    the gain at t=0 is both bounds.
     """
     try:
         length = float(layer.get('duration'))
@@ -416,6 +418,14 @@ def layer_gain_range(layer):
             continue
         if math.isfinite(t) and 0.0 <= t <= length:
             times.add(t)
+    for fade in (layer.get('fade_in') or 0, layer.get('fade_out') or 0):
+        try:
+            fade = float(fade)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(fade) and 0.0 < fade < length:
+            times.add(fade)
+            times.add(length - fade)
     values = [layer_gain_at(layer, t) for t in sorted(times)]
     return (min(values), max(values))
 

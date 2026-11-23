@@ -445,8 +445,16 @@ class TimelineCanvas(QGraphicsView):
                 y=self.RULER+5*self.ROW+6
                 node=scene.addRect(x,y,w,self.ROW-12,
                     QPen(QColor('#3DEFC8')),QBrush(QColor('#17675C')))
-                gain_low,gain_high=(layer_gain_range(music) if music.get('gain_envelope')
-                                    else (music['gain'],music['gain']))
+                gain_low,gain_high=layer_gain_range(music)
+                if music.get('gain_envelope'):
+                    gain_tip=f' · volumen env {gain_low:.2f}–{gain_high:.2f}'
+                    gain_label=f'  env {gain_low:.0%}–{gain_high:.0%}'
+                elif ((music.get('fade_in') or 0) or (music.get('fade_out') or 0)) and gain_low!=gain_high:
+                    gain_tip=f' · volumen fade {gain_low:.2f}–{gain_high:.2f}'
+                    gain_label=f'  fade {gain_low:.0%}–{gain_high:.0%}'
+                else:
+                    gain_tip=f' · volumen {music["gain"]:.2f}'
+                    gain_label=f'  {music["gain"]:.0%}'
                 pan_low,pan_high=layer_pan_range(music)
                 pan_tip=(f' · pan env {pan_low:+.2f}–{pan_high:+.2f}'
                          if music.get('pan_envelope')
@@ -457,14 +465,10 @@ class TimelineCanvas(QGraphicsView):
                            else f'  pan {pan_low:+.2f}'
                            if pan_low or pan_high else '')
                 node.setToolTip('Música exportable: '+Path(music['path']).name+
-                    (f' · volumen env {gain_low:.2f}–{gain_high:.2f}'
-                     if music.get('gain_envelope')
-                     else f' · volumen {music["gain"]:.2f}')+pan_tip)
+                    gain_tip+pan_tip)
                 node.setData(1,('audio',layer_index))
-                label_item=self._t('♫  '+Path(music['path']).name[:22]+(
-                    f'  env {gain_low:.0%}–{gain_high:.0%}'
-                    if music.get('gain_envelope')
-                    else f'  {music["gain"]:.0%}')+pan_label,
+                label_item=self._t('♫  '+Path(music['path']).name[:22]+
+                    gain_label+pan_label,
                     x+6,y+8,'#EDFFFA',9,True)
                 label_item.setData(1,('audio',layer_index))
                 wave=self.layer_waveforms.get(layer_index)

@@ -379,6 +379,20 @@ class TimelineCanvas(QGraphicsView):
                 if image.get('opacity_envelope'):
                     opacity_tip=f' · opacidad env {opacity_low:.2f}–{opacity_high:.2f}'
                     opacity_label=f'  op env {opacity_low:.0%}–{opacity_high:.0%}'
+                elif opacity_low!=opacity_high and ((image.get('fade_in') or 0) or (image.get('fade_out') or 0)):
+                    fade_in_s=float(image.get('fade_in') or 0)
+                    fade_out_s=float(image.get('fade_out') or 0)
+                    if fade_in_s and fade_out_s:
+                        fade_side_label=f'  ent {fade_in_s:.1f}s sal {fade_out_s:.1f}s'
+                        fade_side_tip=f'fades de entrada {fade_in_s:.2f} s y salida {fade_out_s:.2f} s'
+                    elif fade_in_s:
+                        fade_side_label=f'  ent {fade_in_s:.1f}s'
+                        fade_side_tip=f'fade de entrada {fade_in_s:.2f} s'
+                    else:
+                        fade_side_label=f'  sal {fade_out_s:.1f}s'
+                        fade_side_tip=f'fade de salida {fade_out_s:.2f} s'
+                    opacity_tip=f' · opacidad fade {opacity_low:.2f}–{opacity_high:.2f} ({fade_side_tip})'
+                    opacity_label=f'  op fade {opacity_low:.0%}–{opacity_high:.0%}'+fade_side_label
                 elif opacity_low!=opacity_high:
                     opacity_tip=f' · opacidad {opacity_low:.2f}–{opacity_high:.2f}'
                     opacity_label=f'  op {opacity_low:.0%}–{opacity_high:.0%}'

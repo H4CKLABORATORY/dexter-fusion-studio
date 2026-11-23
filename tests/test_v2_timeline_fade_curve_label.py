@@ -9,7 +9,10 @@ exponential, logarithmic or smooth curves painted exactly like a
 linear one, although at 0.5 s the effective opacity is 0.25
 linear, 0.0625 exponential, 0.50 logarithmic, 0.1562 smooth
 (measured probe, SAME_LABEL_ACROSS_CURVES=True). Linear curves
-keep the exact previous label.
+add no curve marker. (The opacity segment of the label was later
+re-pinned by fusion-v2-timeline-fade-label, which names the fade
+cause/side/duration there; this file's curve expectations were
+updated mechanically for that adjacency, logic untouched.)
 """
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -93,7 +96,7 @@ class TimelineV2FadeCurveLabelTests(unittest.TestCase):
     def test_exponential_fade_in_labels_its_curve(self):
         texts, tips = self._paint([_layer(
             fade_in=2.0, fade_in_curve='exponential')])
-        self.assertTrue(any('op 0%–100%  curva exp' in t
+        self.assertTrue(any('op fade 0%–100%  ent 2.0s  curva exp' in t
                             for t in texts), texts)
         self.assertTrue(any('curva de fade de entrada exponencial'
                             in t for t in tips), tips)
@@ -110,8 +113,12 @@ class TimelineV2FadeCurveLabelTests(unittest.TestCase):
             for t in tips), tips)
 
     def test_linear_fades_keep_the_old_label(self):
+        # Curve-wise the old label stands (no 'curva' marker); the
+        # opacity segment itself is the fade label of
+        # fusion-v2-timeline-fade-label (mechanical re-pin).
         texts, tips = self._paint([_layer(fade_in=2.0, fade_out=2.0)])
-        self.assertTrue(any('op 0%–100%' in t for t in texts), texts)
+        self.assertTrue(any('op fade 0%–100%  ent 2.0s sal 2.0s' in t
+                            for t in texts), texts)
         self.assertFalse(any('curva' in t for t in texts), texts)
         self.assertFalse(any('curva' in t for t in tips), tips)
 

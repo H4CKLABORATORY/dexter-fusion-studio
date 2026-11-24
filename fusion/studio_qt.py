@@ -335,7 +335,22 @@ class TimelineCanvas(QGraphicsView):
                             if zoom_value > 1.001 else '')
                 zoom_label = (f'  \u00b7  zoom {zoom_value:.2f}\u00d7'
                               if zoom_value > 1.001 else '')
-                box.setToolTip(f'{clip.label}\nFuente {format_time(clip.start)} a {format_time(clip.end)}\nEfecto: {clip.effect}' + zoom_tip)
+                # Incoming transition of this clip
+                # (fusion-v1-timeline-transition-label): only a
+                # crossfade joins clips with transition_seconds --
+                # engine.py subtracts it once per join, shortening
+                # the render; 'fade' fades each clip in/out with its
+                # own min(.20, duration/4), never transition_seconds,
+                # so it is not labelled with that value. The first
+                # clip has no incoming join; hard keeps the old paint.
+                cut_style = str(getattr(self.document, 'cut_style', 'hard') or 'hard')
+                transition_value = float(getattr(self.document, 'transition_seconds', 0.25) or 0.25)
+                incoming = (index > 0 and cut_style == 'crossfade')
+                transition_tip = (f'\nTransición: crossfade {transition_value:.2f}s'
+                                  if incoming else '')
+                transition_label = (f'  \u00b7  crossfade {transition_value:.2f}s'
+                                    if incoming else '')
+                box.setToolTip(f'{clip.label}\nFuente {format_time(clip.start)} a {format_time(clip.end)}\nEfecto: {clip.effect}' + zoom_tip + transition_tip)
                 scene.addItem(box)
                 if self.thumbnail is not None and not self.thumbnail.isNull() and w >= 45:
                     pic = self.thumbnail.scaled(
@@ -348,7 +363,7 @@ class TimelineCanvas(QGraphicsView):
                 title.setBrush(QBrush(QColor('#FFFFFF')))
                 title.setFont(QFont('Segoe UI', 10, QFont.Weight.DemiBold))
                 title.setPos(9, 5)
-                stamp = QGraphicsSimpleTextItem(f'{duration:.1f}s  ·  {clip.effect}' + zoom_label, box)
+                stamp = QGraphicsSimpleTextItem(f'{duration:.1f}s  ·  {clip.effect}' + zoom_label + transition_label, box)
                 stamp.setBrush(QBrush(QColor('#D2F9FF')))
                 stamp.setFont(QFont('Segoe UI', 9))
                 stamp.setPos(9, 24)

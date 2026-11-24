@@ -1662,10 +1662,43 @@ class StudioWindow(QMainWindow):
                                          f'–{rotation_high:+.0f}°')
                     elif rotation_low!=0:
                         rotation_suffix=f'  ·  rot {rotation_low:+.0f}°'
+                # Flip (fusion-layer-list-flip-label): the timeline
+                # block already labels a V2 layer's effective flip
+                # ('flip H', 'flip env V'), but this list named only
+                # file, start and duration, so two layers with the
+                # same file/start/duration at no flip and flipped
+                # horizontally read byte-identical here although the
+                # render mirrors one and not the other (measured
+                # probe: layer_flip_modes ('none',) vs
+                # ('horizontal',), an envelope none -> vertical
+                # visiting ('none', 'vertical') and passing from
+                # layer_flip_at 'none' at the layer start to
+                # 'vertical' later in the layer; SAME_LIST=True for
+                # both pairs). Name the effective modes from
+                # layer_flip_modes -- the same helper the timeline
+                # uses, where the envelope replaces the fixed flip
+                # exactly as in the render, a flip being discrete
+                # so there is no numeric range -- with the
+                # timeline's 'flip'/'flip env' wording and its
+                # _FLIP_SHORT codes; no flip (('none',), including
+                # an absent key or an envelope all 'none') keeps
+                # the exact old text, and A3 audio has no flip.
+                flip_suffix=''
+                if kind=='images':
+                    flip_modes=layer_flip_modes(entry)
+                    if flip_modes!=('none',):
+                        flip_shorts='→'.join(
+                            _FLIP_SHORT[m] for m in flip_modes
+                            if m!='none')
+                        if entry.get('flip_envelope'):
+                            flip_suffix=f'  ·  flip env {flip_shorts}'
+                        else:
+                            flip_suffix=f'  ·  flip {flip_shorts}'
                 item=QListWidgetItem(
                     f'{title}  {Path(entry["path"]).name}  ·  {entry["start"]:.1f}s / {duration:.1f}s'
                     + source_suffix + opacity_suffix + pan_suffix
                     + position_suffix + size_suffix + rotation_suffix
+                    + flip_suffix
                 )
                 item.setData(Qt.ItemDataRole.UserRole,(kind,idx))
                 item.setToolTip(str(entry['path']))

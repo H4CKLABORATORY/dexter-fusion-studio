@@ -1636,10 +1636,36 @@ class StudioWindow(QMainWindow):
                                      f'–{size_high:.0%}')
                     elif size_low!=0.24:
                         size_suffix=f'  ·  tam {size_low:.0%}'
+                # Rotation (fusion-layer-list-rotation-label): the
+                # timeline block already labels a V2 layer's
+                # effective rotation ('rot +30°', 'rot env
+                # -30°-+90°'), but this list named only file, start
+                # and duration, so two layers with the same
+                # file/start/duration at no rotation and at +30°
+                # read byte-identical here although the render
+                # turns one and not the other (measured probe:
+                # layer_rotation_range (0.0, 0.0) vs (30.0, 30.0),
+                # an envelope -30 -> 90 ranging (-30.0, 90.0) and
+                # passing through 30.0 at mid-layer; SAME_LIST=True
+                # for both pairs). Name the effective range from
+                # layer_rotation_range -- the same helper the
+                # timeline uses, where the envelope replaces the
+                # fixed rotation exactly as in the render -- with
+                # the timeline's 'rot' wording; no rotation
+                # (0..0, including an absent key) keeps the exact
+                # old text, and A3 audio has no rotation at all.
+                rotation_suffix=''
+                if kind=='images':
+                    rotation_low,rotation_high=layer_rotation_range(entry)
+                    if rotation_low!=rotation_high:
+                        rotation_suffix=(f'  ·  rot {rotation_low:+.0f}°'
+                                         f'–{rotation_high:+.0f}°')
+                    elif rotation_low!=0:
+                        rotation_suffix=f'  ·  rot {rotation_low:+.0f}°'
                 item=QListWidgetItem(
                     f'{title}  {Path(entry["path"]).name}  ·  {entry["start"]:.1f}s / {duration:.1f}s'
                     + source_suffix + opacity_suffix + pan_suffix
-                    + position_suffix + size_suffix
+                    + position_suffix + size_suffix + rotation_suffix
                 )
                 item.setData(Qt.ItemDataRole.UserRole,(kind,idx))
                 item.setToolTip(str(entry['path']))

@@ -1531,9 +1531,32 @@ class StudioWindow(QMainWindow):
                     source_start=float(entry.get('source_start') or 0)
                     if source_start:
                         source_suffix=f'  ·  desde {source_start:.1f}s'
+                # Opacity (fusion-layer-list-opacity-label): the
+                # timeline block already labels a V2 layer's effective
+                # opacity ('op 50%', 'op env 0%-100%'), but this list
+                # named only file, start and duration, so two layers
+                # with the same file/start/duration at opacity 1 and
+                # 0.5 read byte-identical here although the render
+                # blends one at half strength (measured probe:
+                # layer_opacity_at 1.0 vs 0.5 at mid-layer, envelope
+                # range (0.0, 1.0), SAME_LIST=True for both pairs).
+                # Name the effective range from layer_opacity_range
+                # -- the same helper the timeline uses, which already
+                # composes fixed opacity, envelope and fades -- with
+                # the timeline's 'op' wording; full opacity (1..1,
+                # including an absent key) keeps the exact old text,
+                # and A3 audio has no opacity at all.
+                opacity_suffix=''
+                if kind=='images':
+                    opacity_low,opacity_high=layer_opacity_range(entry)
+                    if opacity_low!=opacity_high:
+                        opacity_suffix=(f'  ·  op {opacity_low:.0%}'
+                                        f'–{opacity_high:.0%}')
+                    elif opacity_low!=1:
+                        opacity_suffix=f'  ·  op {opacity_low:.0%}'
                 item=QListWidgetItem(
                     f'{title}  {Path(entry["path"]).name}  ·  {entry["start"]:.1f}s / {duration:.1f}s'
-                    + source_suffix
+                    + source_suffix + opacity_suffix
                 )
                 item.setData(Qt.ItemDataRole.UserRole,(kind,idx))
                 item.setToolTip(str(entry['path']))

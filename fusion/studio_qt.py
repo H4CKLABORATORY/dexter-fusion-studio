@@ -350,7 +350,19 @@ class TimelineCanvas(QGraphicsView):
                                   if incoming else '')
                 transition_label = (f'  \u00b7  crossfade {transition_value:.2f}s'
                                     if incoming else '')
-                box.setToolTip(f'{clip.label}\nFuente {format_time(clip.start)} a {format_time(clip.end)}\nEfecto: {clip.effect}' + zoom_tip + transition_tip)
+                # Fade style (fusion-v1-timeline-fade-label): unlike
+                # crossfade, 'fade' is not a join and never uses
+                # transition_seconds -- engine.py fades EVERY clip in
+                # and out with d=min(.20, duration/4), so every block
+                # (the first one included) labels its own per-clip
+                # value, and hard keeps the exact previous paint.
+                fade_value = (min(.20, duration / 4)
+                              if cut_style == 'fade' else 0.0)
+                fade_tip = (f'\nTransici\u00f3n: fundido {fade_value:.2f}s (entrada y salida)'
+                            if cut_style == 'fade' else '')
+                fade_label = (f'  \u00b7  fade {fade_value:.2f}s'
+                              if cut_style == 'fade' else '')
+                box.setToolTip(f'{clip.label}\nFuente {format_time(clip.start)} a {format_time(clip.end)}\nEfecto: {clip.effect}' + zoom_tip + transition_tip + fade_tip)
                 scene.addItem(box)
                 if self.thumbnail is not None and not self.thumbnail.isNull() and w >= 45:
                     pic = self.thumbnail.scaled(
@@ -363,7 +375,7 @@ class TimelineCanvas(QGraphicsView):
                 title.setBrush(QBrush(QColor('#FFFFFF')))
                 title.setFont(QFont('Segoe UI', 10, QFont.Weight.DemiBold))
                 title.setPos(9, 5)
-                stamp = QGraphicsSimpleTextItem(f'{duration:.1f}s  ·  {clip.effect}' + zoom_label + transition_label, box)
+                stamp = QGraphicsSimpleTextItem(f'{duration:.1f}s  ·  {clip.effect}' + zoom_label + transition_label + fade_label, box)
                 stamp.setBrush(QBrush(QColor('#D2F9FF')))
                 stamp.setFont(QFont('Segoe UI', 9))
                 stamp.setPos(9, 24)

@@ -84,12 +84,15 @@ class TimelineTransitionLabelTests(unittest.TestCase):
         self.assertEqual(stamps, ['4.0s  ·  clean'] * 3)
         self.assertFalse(any('Transición' in t for t in tips), tips)
 
-    def test_fade_keeps_the_old_paint(self):
-        # The engine's fade uses min(.20, duration/4) per clip, never
-        # transition_seconds: labelling it 0.40s would be false.
+    def test_fade_is_labelled_with_its_own_value_not_transition_seconds(self):
+        # fusion-v1-timeline-fade-label supersedes the old pin: the
+        # engine's fade uses min(.20, duration/4) per clip, never
+        # transition_seconds -- labelling it 0.40s would be false,
+        # but its own 0.20s is true, so fade now labels that value.
         stamps, tips = self._paint(_FakeDoc(_clips(), 'fade', 0.40))
-        self.assertEqual(stamps, ['4.0s  ·  clean'] * 3)
-        self.assertFalse(any('Transición' in t for t in tips), tips)
+        self.assertTrue(all('fade 0.20s' in t for t in stamps), stamps)
+        self.assertFalse(any('0.40' in t for t in stamps), stamps)
+        self.assertFalse(any('crossfade' in t for t in tips), tips)
 
     def test_single_clip_crossfade_has_no_join_to_label(self):
         one = [StudioClip(0.0, 4.0, 'clean', 1.0, 'Uno')]

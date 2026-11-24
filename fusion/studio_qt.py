@@ -1473,6 +1473,23 @@ class StudioWindow(QMainWindow):
             zoom_value=float(getattr(clip,'zoom',1.0) or 1.0)
             if zoom_value>1.001:
                 info_parts.append(f'Zoom: {zoom_value:.2f}×')
+            # Transition (fusion-v1-clip-info-transition-label): the
+            # timeline blocks already label it, but this inspector
+            # summary named only effect and zoom, so hard, crossfade
+            # and fade projects read byte-identical here although the
+            # render differs (measured probe). Mirror the timeline
+            # semantics exactly: crossfade is an incoming join (only
+            # a selected clip after the first) with the document's
+            # transition_seconds; 'fade' fades EVERY clip in/out with
+            # its own min(.20, duration/4), never transition_seconds.
+            # Hard keeps the exact previous text.
+            cut_style=str(getattr(doc,'cut_style','hard') or 'hard')
+            if cut_style=='crossfade' and selected>0:
+                transition_value=float(getattr(doc,'transition_seconds',0.25) or 0.25)
+                info_parts.append(f'Transición: crossfade {transition_value:.2f}s')
+            elif cut_style=='fade':
+                fade_value=min(.20, clip.duration/4)
+                info_parts.append(f'Transición: fundido {fade_value:.2f}s (entrada y salida)')
             info_extra=(('\n' + ' · '.join(info_parts)) if info_parts else '')
             self.clip_info.setText(f'{clip.label}\n{format_time(clip.start)} → {format_time(clip.end)}\nDuración {clip.duration:.2f}s' + info_extra)
             self.effect_combo.setCurrentIndex(max(0,self.effect_combo.findData(clip.effect)))

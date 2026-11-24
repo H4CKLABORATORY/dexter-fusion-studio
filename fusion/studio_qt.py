@@ -535,6 +535,31 @@ class TimelineCanvas(QGraphicsView):
                 if music.get('gain_envelope'):
                     gain_tip=f' · volumen env {gain_low:.2f}–{gain_high:.2f}'
                     gain_label=f'  env {gain_low:.0%}–{gain_high:.0%}'
+                    # Envelope + fades
+                    # (fusion-a3-timeline-envelope-fade-side-label):
+                    # the fades multiply the enveloped gain too
+                    # (layer_gain_at and _volume_filter compose
+                    # envelope x fade), and the env range already
+                    # includes them, but neither side nor duration
+                    # was named here: an enveloped track with a 2 s
+                    # fade-in and one with a 3 s fade-out painted
+                    # byte-identical labels/tooltips while sounding
+                    # 2-3x apart at the edges (measured probe). Name
+                    # them with the fade branch's own wording; with
+                    # no effective fade the paint is byte-identical.
+                    env_fade_in=float(music.get('fade_in') or 0)
+                    env_fade_out=float(music.get('fade_out') or 0)
+                    if env_fade_in and env_fade_out:
+                        gain_label+=(f'  ent {env_fade_in:.1f}s '
+                                     f'sal {env_fade_out:.1f}s')
+                        gain_tip+=(f' (fades de entrada {env_fade_in:.2f} s'
+                                   f' y salida {env_fade_out:.2f} s)')
+                    elif env_fade_in:
+                        gain_label+=f'  ent {env_fade_in:.1f}s'
+                        gain_tip+=f' (fade de entrada {env_fade_in:.2f} s)'
+                    elif env_fade_out:
+                        gain_label+=f'  sal {env_fade_out:.1f}s'
+                        gain_tip+=f' (fade de salida {env_fade_out:.2f} s)'
                 elif ((music.get('fade_in') or 0) or (music.get('fade_out') or 0)) and gain_low!=gain_high:
                     fade_in_s=float(music.get('fade_in') or 0)
                     fade_out_s=float(music.get('fade_out') or 0)

@@ -115,7 +115,10 @@ class TimelineFadeCurveLabelTests(unittest.TestCase):
             gain_envelope=[{'t': 0.0, 'gain': 0.2},
                            {'t': 4.0, 'gain': 1.0}],
             fade_in=1.0, fade_in_curve='exponential')])
-        self.assertTrue(any('env 0%–100%  curva exp' in t
+        # Pin updated by fusion-a3-timeline-envelope-fade-side-label:
+        # the fade side segment now sits between the env range and
+        # the curve marker, as in the fade branch's own ordering.
+        self.assertTrue(any('env 0%–100%  ent 1.0s  curva exp' in t
                              for t in texts), texts)
         self.assertTrue(any('volumen env 0.00–1.00' in t
                              for t in tips), tips)

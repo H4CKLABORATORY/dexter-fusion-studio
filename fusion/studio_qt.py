@@ -1610,10 +1610,36 @@ class StudioWindow(QMainWindow):
                     elif (pos_x_low,pos_y_low)!=(0.5,0.8):
                         position_suffix=(f'  ·  pos {pos_x_low:.2f},'
                                          f'{pos_y_low:.2f}')
+                # Size (fusion-layer-list-size-label): the timeline
+                # block already labels a V2 layer's effective size
+                # ('tam 40%', 'tam env 20%-60%'), but this list named
+                # only file, start and duration, so two layers with
+                # the same file/start/duration at the default width
+                # and at width 0.40 read byte-identical here although
+                # the render draws one at 24% and the other at 40%
+                # of the frame width (measured probe:
+                # layer_width_range (0.24, 0.24) vs (0.40, 0.40),
+                # an envelope 0.20 -> 0.60 ranging (0.20, 0.60) and
+                # passing through 0.40 at mid-layer; SAME_LIST=True
+                # for both pairs). Name the effective range from
+                # layer_width_range -- the same helper the timeline
+                # uses, where the envelope replaces the fixed width
+                # exactly as in the render -- with the timeline's
+                # 'tam' wording; the default width (0.24..0.24,
+                # including an absent key) keeps the exact old text,
+                # and A3 audio has no size at all.
+                size_suffix=''
+                if kind=='images':
+                    size_low,size_high=layer_width_range(entry)
+                    if size_low!=size_high:
+                        size_suffix=(f'  ·  tam {size_low:.0%}'
+                                     f'–{size_high:.0%}')
+                    elif size_low!=0.24:
+                        size_suffix=f'  ·  tam {size_low:.0%}'
                 item=QListWidgetItem(
                     f'{title}  {Path(entry["path"]).name}  ·  {entry["start"]:.1f}s / {duration:.1f}s'
                     + source_suffix + opacity_suffix + pan_suffix
-                    + position_suffix
+                    + position_suffix + size_suffix
                 )
                 item.setData(Qt.ItemDataRole.UserRole,(kind,idx))
                 item.setToolTip(str(entry['path']))

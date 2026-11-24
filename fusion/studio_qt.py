@@ -1515,8 +1515,25 @@ class StudioWindow(QMainWindow):
         for kind,title in [('images','V2  ▧'),('audio','A3  ♫')]:
             for idx,entry in enumerate(self.document.layers[kind]):
                 duration=(entry['end']-entry['start']) if kind=='images' else entry['duration']
+                # Source start (fusion-layer-list-source-start-label):
+                # the timeline block already labels an A3 layer's
+                # source_start ('desde 30.0s'), but this list named
+                # only file, start and duration, so two layers with
+                # the same file/start/duration and different
+                # source_start read byte-identical here although they
+                # play different fragments (measured probe: a
+                # two-tone WAV peaks 1.000 from source_start 0 and
+                # 0.116 from 1.5 s). Name it with the timeline's own
+                # wording; zero or absent keeps the exact old text,
+                # and V2 images have no source_start at all.
+                source_suffix=''
+                if kind=='audio':
+                    source_start=float(entry.get('source_start') or 0)
+                    if source_start:
+                        source_suffix=f'  ·  desde {source_start:.1f}s'
                 item=QListWidgetItem(
                     f'{title}  {Path(entry["path"]).name}  ·  {entry["start"]:.1f}s / {duration:.1f}s'
+                    + source_suffix
                 )
                 item.setData(Qt.ItemDataRole.UserRole,(kind,idx))
                 item.setToolTip(str(entry['path']))

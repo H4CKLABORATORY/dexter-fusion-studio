@@ -32,6 +32,16 @@ class _FakeDoc:
         self.output_duration = clip.duration
         self.project = {'platform': 'youtube'}
         self.caption_style = 'classic'
+        # fusion-v1-clip-info-fakedoc-fix: _refresh (desde la pieza
+        # fusion-qt-transition-controls) lee doc.cut_style y
+        # doc.transition_seconds sin getattr; el StudioDocument real
+        # siempre los define con estos defaults (studio_model.py:
+        # 'hard' / 0.25 sin timeline guardado). Sin ellos, las 7
+        # pruebas de este archivo erroran con la venv (PySide6 real)
+        # y la rotura quedaba oculta en la suite de la casa, que
+        # salta Qt sin PySide6.
+        self.cut_style = 'hard'
+        self.transition_seconds = 0.25
 
 
 def _clip(effect='clean', zoom=1.0):

@@ -1578,9 +1578,42 @@ class StudioWindow(QMainWindow):
                                     f'–{pan_high:+.2f}')
                     elif pan_low!=0:
                         pan_suffix=f'  ·  pan {pan_low:+.2f}'
+                # Position (fusion-layer-list-position-label): the
+                # timeline block already labels a V2 layer's effective
+                # position ('pos 0.20,0.30', 'pos env
+                # 0.20-0.80,0.30-0.90'), but this list named only
+                # file, start and duration, so two layers with the
+                # same file/start/duration at the default position
+                # and at (0.2, 0.3) read byte-identical here although
+                # the render centres one at the default point and the
+                # other at (0.2, 0.3) (measured probe:
+                # layer_position_at mid-layer (0.5, 0.8) vs
+                # (0.2, 0.3), an envelope (0.2, 0.3) -> (0.8, 0.9)
+                # passing through (0.5, 0.6); SAME_LIST=True for
+                # both pairs). Name the effective range from
+                # layer_position_range -- the same helper the
+                # timeline uses, where the envelope replaces the
+                # fixed x/y exactly as in the render -- with the
+                # timeline's 'pos' wording; the default position
+                # (0.5, 0.8 on both axes, including absent keys)
+                # keeps the exact old text, and A3 audio has no
+                # position at all.
+                position_suffix=''
+                if kind=='images':
+                    (pos_x_low,pos_x_high),(pos_y_low,pos_y_high)=(
+                        layer_position_range(entry))
+                    if pos_x_low!=pos_x_high or pos_y_low!=pos_y_high:
+                        position_suffix=(f'  ·  pos {pos_x_low:.2f}'
+                                         f'–{pos_x_high:.2f},'
+                                         f'{pos_y_low:.2f}'
+                                         f'–{pos_y_high:.2f}')
+                    elif (pos_x_low,pos_y_low)!=(0.5,0.8):
+                        position_suffix=(f'  ·  pos {pos_x_low:.2f},'
+                                         f'{pos_y_low:.2f}')
                 item=QListWidgetItem(
                     f'{title}  {Path(entry["path"]).name}  ·  {entry["start"]:.1f}s / {duration:.1f}s'
                     + source_suffix + opacity_suffix + pan_suffix
+                    + position_suffix
                 )
                 item.setData(Qt.ItemDataRole.UserRole,(kind,idx))
                 item.setToolTip(str(entry['path']))

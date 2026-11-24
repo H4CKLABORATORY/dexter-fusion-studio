@@ -1554,9 +1554,33 @@ class StudioWindow(QMainWindow):
                                         f'–{opacity_high:.0%}')
                     elif opacity_low!=1:
                         opacity_suffix=f'  ·  op {opacity_low:.0%}'
+                # Pan (fusion-layer-list-pan-label): the timeline
+                # block already labels an A3 layer's effective pan
+                # ('pan +0.50', 'pan env -1.00-+1.00'), but this list
+                # named only file, start and duration, so two layers
+                # with the same file/start/duration at centre pan and
+                # at hard left read byte-identical here although the
+                # render silences opposite channels (measured probe:
+                # pan_gains -1 -> (1.0, 0.0), +1 -> (0.0, 1.0), centre
+                # -> (1.0, 1.0); SAME_LIST=True for centre vs half,
+                # hard-left and envelope pairs). Name the effective
+                # range from layer_pan_range -- the same helper the
+                # timeline uses, where the envelope replaces the
+                # fixed pan exactly as in the render -- with the
+                # timeline's 'pan' wording; centre pan (0..0,
+                # including an absent key) keeps the exact old text,
+                # and V2 images have no pan at all.
+                pan_suffix=''
+                if kind=='audio':
+                    pan_low,pan_high=layer_pan_range(entry)
+                    if pan_low!=pan_high:
+                        pan_suffix=(f'  ·  pan {pan_low:+.2f}'
+                                    f'–{pan_high:+.2f}')
+                    elif pan_low!=0:
+                        pan_suffix=f'  ·  pan {pan_low:+.2f}'
                 item=QListWidgetItem(
                     f'{title}  {Path(entry["path"]).name}  ·  {entry["start"]:.1f}s / {duration:.1f}s'
-                    + source_suffix + opacity_suffix
+                    + source_suffix + opacity_suffix + pan_suffix
                 )
                 item.setData(Qt.ItemDataRole.UserRole,(kind,idx))
                 item.setToolTip(str(entry['path']))

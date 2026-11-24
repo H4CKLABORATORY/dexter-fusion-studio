@@ -83,7 +83,8 @@ class LayerListOpacityLabelTests(unittest.TestCase):
 
     def test_fade_in_layer_labels_its_range(self):
         items = self._items(_FakeDoc(images=[_image(fade_in=2.0)]))
-        self.assertEqual(items[0][0], OLD_V2 + '  ·  op 0%–100%')
+        self.assertEqual(items[0][0], OLD_V2 + '  ·  op 0%–100%'
+                         '  ·  fade ent 2.0s')
 
     def test_full_opacity_keeps_the_old_text(self):
         items = self._items(_FakeDoc(images=[_image(opacity=1.0)]))

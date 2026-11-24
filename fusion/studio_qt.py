@@ -1694,11 +1694,46 @@ class StudioWindow(QMainWindow):
                             flip_suffix=f'  ·  flip env {flip_shorts}'
                         else:
                             flip_suffix=f'  ·  flip {flip_shorts}'
+                # Fades (fusion-layer-list-fade-label): the timeline
+                # blocks already name a layer's fades by side and
+                # duration ('ent 2.0s', 'sal 3.0s', on both the V2
+                # opacity label and the A3 gain label), but this
+                # list named neither: a V2 fade only surfaced as the
+                # opacity range it causes, so a layer with a 2 s
+                # fade-in and one with a 2 s fade-out read
+                # byte-identical here ('op 0%-100%' both) although
+                # one is transparent at its head and the other at
+                # its tail (measured probe: layer_opacity_at at the
+                # head 0.25 vs 1.0 and at the tail 1.0 vs 0.25),
+                # and an A3 layer's fades did not surface at all
+                # (default, fade-in and fade-out layers all read
+                # byte-identical; layer_gain_at at the head 0.8 vs
+                # 0.2 with a 2 s fade-in, at the tail 0.2 with a
+                # 2 s fade-out; SAME_LIST=True for both A3 pairs
+                # and for the V2 in/out pair). Name the active
+                # fades directly from the entry's fade_in/fade_out
+                # seconds -- the same values the render's fade
+                # factor uses for both kinds -- with the timeline's
+                # 'fade' + 'ent'/'sal' wording; no fade (0 or
+                # absent on both sides) keeps the exact old text.
+                # Scope: the sides and durations are named, not
+                # their curves -- a non-linear fade curve stays
+                # named only in the timeline block, as before.
+                fade_suffix=''
+                fade_in_s=float(entry.get('fade_in') or 0)
+                fade_out_s=float(entry.get('fade_out') or 0)
+                if fade_in_s and fade_out_s:
+                    fade_suffix=(f'  ·  fade ent {fade_in_s:.1f}s'
+                                 f' sal {fade_out_s:.1f}s')
+                elif fade_in_s:
+                    fade_suffix=f'  ·  fade ent {fade_in_s:.1f}s'
+                elif fade_out_s:
+                    fade_suffix=f'  ·  fade sal {fade_out_s:.1f}s'
                 item=QListWidgetItem(
                     f'{title}  {Path(entry["path"]).name}  ·  {entry["start"]:.1f}s / {duration:.1f}s'
                     + source_suffix + opacity_suffix + pan_suffix
                     + position_suffix + size_suffix + rotation_suffix
-                    + flip_suffix
+                    + flip_suffix + fade_suffix
                 )
                 item.setData(Qt.ItemDataRole.UserRole,(kind,idx))
                 item.setToolTip(str(entry['path']))

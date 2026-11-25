@@ -162,6 +162,23 @@ def _composition_text(value):
     return ''
 
 
+def _watermark_text(value):
+    """Display text for a project's watermark file presence.
+
+    project.json 'watermark_file' already flows through save() and
+    the plan into export_plan, which overlays the image at the
+    top-right of every rendered frame (scaled to 12% of the frame
+    height). A non-empty path string reads 'marca de agua'; an
+    absent key, None, an empty string or a non-string value returns
+    '' so the caller keeps its exact previous text instead of
+    inventing a watermark (an incompatible file is still rejected
+    later by the engine's own export validation, as before).
+    """
+    if isinstance(value, str) and value.strip():
+        return 'marca de agua'
+    return ''
+
+
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
     try:
@@ -1588,7 +1605,22 @@ class StudioWindow(QMainWindow):
             # value keep the exact old label.
             composition_text = _composition_text(doc.project.get('composition', 'fit'))
             composition_suffix = f' · Encuadre: {composition_text}' if composition_text else ''
-            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix)
+            # Output watermark (fusion-output-watermark-label): the
+            # render box named only container, platform, codec and a
+            # crop framing, but project.json 'watermark_file' already
+            # flows through save() and the plan into export_plan,
+            # which overlays the image at the top-right of every
+            # rendered frame, so a project with a watermark and one
+            # without read byte-identical here although a rendered
+            # frame differs (measured probe: watermark-area pixel
+            # (900, 100) of a 1080x1920 export is (0, 0, 0) without
+            # a watermark and the watermark magenta (252, 0, 251)
+            # with one, SAME_OUTPUT=True). Name it from _watermark_text;
+            # an absent, empty or non-string value keeps the exact
+            # old label.
+            watermark_text = _watermark_text(doc.project.get('watermark_file'))
+            watermark_suffix = f' · Marca de agua' if watermark_text else ''
+            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix)
             self.caption_combo.setCurrentIndex(max(0,self.caption_combo.findData(doc.caption_style)))
             self.transition_combo.setCurrentIndex(max(0,self.transition_combo.findData(doc.cut_style)))
             self.transition_spin.setValue(float(doc.transition_seconds))

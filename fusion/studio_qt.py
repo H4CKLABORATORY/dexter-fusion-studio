@@ -1755,11 +1755,48 @@ class StudioWindow(QMainWindow):
                     curve_shorts='/'.join(dict.fromkeys(
                         _FADE_CURVE_SHORT[c] for _,c in fade_curves))
                     fade_curve_suffix=f'  ·  curva {curve_shorts}'
+                # Envelope curves
+                # (fusion-layer-list-envelope-curve-label): the
+                # timeline blocks already name a non-linear
+                # envelope curve ('envcurva exp'), but this list
+                # named only the envelope ranges, so two layers
+                # with the same envelope -- a V2 rotation sweep
+                # 0 -> 90 degrees or an A3 gain sweep 0 -> 1 over
+                # 4 s -- read byte-identical here in linear,
+                # exponential, logarithmic and smooth form
+                # although the real sweep differs up to 8x
+                # (measured probe: layer_rotation_at at 1 s of
+                # the sweep 22.5 / 5.625 / 45.0 / 14.0625;
+                # layer_gain_at 0.25 / 0.0625 / 0.50 / 0.1562;
+                # SAME_LIST=True for linear-vs-exponential and
+                # exponential-vs-logarithmic, both kinds). Name
+                # the present non-linear envelope curves from
+                # layer_v2_envelope_curves /
+                # layer_envelope_curves -- the same helpers the
+                # timeline uses, which keep only envelopes that
+                # actually exist (a non-empty keyframe list) --
+                # with the timeline's 'envcurva' wording and
+                # deduped short names in the helpers' own order
+                # (V2: opacity, position, rotation, size; A3:
+                # gain, pan); linear curves, curves without an
+                # envelope and layers without envelopes keep the
+                # exact old text.
+                envelope_curve_suffix=''
+                if kind=='images':
+                    envelope_curves=layer_v2_envelope_curves(entry)
+                else:
+                    envelope_curves=layer_envelope_curves(entry)
+                if envelope_curves:
+                    env_curve_shorts='/'.join(dict.fromkeys(
+                        _FADE_CURVE_SHORT[c] for _,c in envelope_curves))
+                    envelope_curve_suffix=(
+                        f'  ·  envcurva {env_curve_shorts}')
                 item=QListWidgetItem(
                     f'{title}  {Path(entry["path"]).name}  ·  {entry["start"]:.1f}s / {duration:.1f}s'
                     + source_suffix + opacity_suffix + pan_suffix
                     + position_suffix + size_suffix + rotation_suffix
                     + flip_suffix + fade_suffix + fade_curve_suffix
+                    + envelope_curve_suffix
                 )
                 item.setData(Qt.ItemDataRole.UserRole,(kind,idx))
                 item.setToolTip(str(entry['path']))

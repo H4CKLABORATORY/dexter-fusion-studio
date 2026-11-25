@@ -146,6 +146,22 @@ def _audio_text(value):
     return ''
 
 
+def _composition_text(value):
+    """Display text for a project's output framing (composition).
+
+    project.json 'composition' selects the engine's fit_filter mode:
+    'fit' (the default, also when the key is absent) scales down and
+    pads with black bars, 'crop' scales up and crops to fill the
+    frame. Only 'crop' -- the non-default framing -- reads text
+    ('recorte'); 'fit' and any other value return '' so the caller
+    keeps its exact previous text (an unknown value is still
+    rejected later by the engine's own plan validation, as before).
+    """
+    if value == 'crop':
+        return 'recorte'
+    return ''
+
+
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
     try:
@@ -1557,7 +1573,22 @@ class StudioWindow(QMainWindow):
             self.clip_info.setText(f'{clip.label}\n{format_time(clip.start)} → {format_time(clip.end)}\nDuración {clip.duration:.2f}s' + info_extra)
             self.effect_combo.setCurrentIndex(max(0,self.effect_combo.findData(clip.effect)))
             self.zoom_spin.setValue(clip.zoom)
-            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264")
+            # Output framing (fusion-output-composition-label): the
+            # render box named only container, platform and codec,
+            # but project.json 'composition' already selects the
+            # engine's framing (fit_filter: 'fit' pads with black
+            # bars, 'crop' scales up and crops to fill) and flows
+            # through save() and the plan into every rendered clip,
+            # so a fit project and a crop project on the same source
+            # read byte-identical here although a rendered frame
+            # differs (measured probe: corner pixel (0, 0, 0) black
+            # bar vs (0, 196, 0) image at 64x64, SAME_OUTPUT=True).
+            # Name a crop framing from _composition_text; 'fit'
+            # (the default, including an absent key) and any other
+            # value keep the exact old label.
+            composition_text = _composition_text(doc.project.get('composition', 'fit'))
+            composition_suffix = f' · Encuadre: {composition_text}' if composition_text else ''
+            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix)
             self.caption_combo.setCurrentIndex(max(0,self.caption_combo.findData(doc.caption_style)))
             self.transition_combo.setCurrentIndex(max(0,self.transition_combo.findData(doc.cut_style)))
             self.transition_spin.setValue(float(doc.transition_seconds))

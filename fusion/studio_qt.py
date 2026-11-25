@@ -1531,6 +1531,33 @@ class StudioWindow(QMainWindow):
                     source_start=float(entry.get('source_start') or 0)
                     if source_start:
                         source_suffix=f'  ·  desde {source_start:.1f}s'
+                # Gain envelope
+                # (fusion-layer-list-gain-envelope-label): the
+                # timeline block already labels an A3 layer's
+                # gain envelope ('env 0%-100%'), but this list
+                # named no gain at all, so a fixed-gain layer,
+                # one with a 0 -> 1 gain envelope and one with a
+                # 0 -> 0.5 envelope read byte-identical here
+                # although their real gain at mid-layer is
+                # 0.8 / 0.5 / 0.25 (measured probe:
+                # layer_gain_range (0.8, 0.8) / (0.0, 1.0) /
+                # (0.0, 0.5); SAME_LIST=True for both pairs).
+                # Name the effective range from layer_gain_range
+                # -- the same helper and the 'vol env' wording
+                # of the timeline's envelope branch, which
+                # composes envelope and fades exactly as the
+                # render -- only when a gain envelope is present
+                # (non-empty list); the fixed gain stays
+                # unlabelled here, as settled in earlier rounds
+                # (the timeline labels it always, so it has no
+                # exact-text frontier in this list), an empty
+                # envelope keeps the exact old text, and V2
+                # images have no gain at all.
+                gain_suffix=''
+                if kind=='audio' and entry.get('gain_envelope'):
+                    gain_low,gain_high=layer_gain_range(entry)
+                    gain_suffix=(f'  ·  vol env {gain_low:.0%}'
+                                 f'–{gain_high:.0%}')
                 # Opacity (fusion-layer-list-opacity-label): the
                 # timeline block already labels a V2 layer's effective
                 # opacity ('op 50%', 'op env 0%-100%'), but this list
@@ -1793,7 +1820,8 @@ class StudioWindow(QMainWindow):
                         f'  ·  envcurva {env_curve_shorts}')
                 item=QListWidgetItem(
                     f'{title}  {Path(entry["path"]).name}  ·  {entry["start"]:.1f}s / {duration:.1f}s'
-                    + source_suffix + opacity_suffix + pan_suffix
+                    + source_suffix + gain_suffix + opacity_suffix
+                    + pan_suffix
                     + position_suffix + size_suffix + rotation_suffix
                     + flip_suffix + fade_suffix + fade_curve_suffix
                     + envelope_curve_suffix

@@ -139,7 +139,8 @@ class LayerListEnvelopeCurveLabelTests(unittest.TestCase):
         items = self._items(_FakeDoc(audio=[
             _audio(gain_envelope=GAIN_ENV,
                    gain_envelope_curve='exponential')]))
-        self.assertEqual(items, [(OLD_A3 + '  \u00b7  envcurva exp',
+        self.assertEqual(items, [(OLD_A3 + '  \u00b7  vol env 0%\u2013100%'
+                                  + '  \u00b7  envcurva exp',
                                   ('audio', 0))])
 
     def test_audio_both_curves_label_in_gain_pan_order(self):
@@ -148,14 +149,18 @@ class LayerListEnvelopeCurveLabelTests(unittest.TestCase):
                    gain_envelope_curve='exponential',
                    pan_envelope=PAN_ENV,
                    pan_envelope_curve='logarithmic')]))
-        self.assertEqual(items[0][0], OLD_A3 + PAN_RANGE
+        self.assertEqual(items[0][0], OLD_A3
+                         + '  \u00b7  vol env 0%\u2013100%' + PAN_RANGE
                          + '  \u00b7  envcurva exp/log')
 
     def test_audio_linear_curve_keeps_the_old_text(self):
         items = self._items(_FakeDoc(audio=[
             _audio(gain_envelope=GAIN_ENV,
                    gain_envelope_curve='linear')]))
-        self.assertEqual(items[0][0], OLD_A3)
+        # No 'envcurva' suffix (linear curve); the gain envelope's
+        # range is named by fusion-layer-list-gain-envelope-label.
+        self.assertEqual(items[0][0], OLD_A3
+                         + '  \u00b7  vol env 0%\u2013100%')
 
     def test_audio_curve_without_envelope_keeps_the_old_text(self):
         items = self._items(_FakeDoc(audio=[
@@ -170,7 +175,9 @@ class LayerListEnvelopeCurveLabelTests(unittest.TestCase):
                           gain_envelope_curve='exponential')]))
         self.assertEqual(items[0][0], OLD_V2 + ROT_RANGE
                          + '  \u00b7  envcurva smooth')
-        self.assertEqual(items[1], (OLD_A3 + '  \u00b7  envcurva exp',
+        self.assertEqual(items[1], (OLD_A3
+                                    + '  \u00b7  vol env 0%\u2013100%'
+                                    + '  \u00b7  envcurva exp',
                                     ('audio', 0)))
 
 

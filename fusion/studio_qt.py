@@ -1716,9 +1716,9 @@ class StudioWindow(QMainWindow):
                 # factor uses for both kinds -- with the timeline's
                 # 'fade' + 'ent'/'sal' wording; no fade (0 or
                 # absent on both sides) keeps the exact old text.
-                # Scope: the sides and durations are named, not
-                # their curves -- a non-linear fade curve stays
-                # named only in the timeline block, as before.
+                # Scope of this suffix: the sides and durations
+                # are named here; their curves are named by the
+                # fade-curve suffix below.
                 fade_suffix=''
                 fade_in_s=float(entry.get('fade_in') or 0)
                 fade_out_s=float(entry.get('fade_out') or 0)
@@ -1729,11 +1729,37 @@ class StudioWindow(QMainWindow):
                     fade_suffix=f'  ·  fade ent {fade_in_s:.1f}s'
                 elif fade_out_s:
                     fade_suffix=f'  ·  fade sal {fade_out_s:.1f}s'
+                # Fade curves (fusion-layer-list-fade-curve-label):
+                # the timeline blocks already name a non-linear
+                # fade curve ('curva exp'), but this list named
+                # only side and duration, so four layers with the
+                # same 2 s fade-in -- linear, exponential,
+                # logarithmic, smooth -- read byte-identical here
+                # although their real ramp differs up to 8x
+                # (measured probe: V2 layer_opacity_at 0.5 s into
+                # the fade 0.25 / 0.0625 / 0.50 / 0.1562; A3
+                # layer_gain_at 0.20 / 0.05 / 0.40 / 0.125;
+                # SAME_LIST=True for linear-vs-exponential and
+                # exponential-vs-logarithmic, both kinds). Name
+                # the active non-linear curves from
+                # layer_fade_curves -- the same helper the
+                # timeline uses, which keeps only fades that
+                # actually run (duration > 0) -- with the
+                # timeline's 'curva' wording and deduped short
+                # names in in->out order; linear curves, inactive
+                # fades and layers without fades keep the exact
+                # old text.
+                fade_curve_suffix=''
+                fade_curves=layer_fade_curves(entry)
+                if fade_curves:
+                    curve_shorts='/'.join(dict.fromkeys(
+                        _FADE_CURVE_SHORT[c] for _,c in fade_curves))
+                    fade_curve_suffix=f'  ·  curva {curve_shorts}'
                 item=QListWidgetItem(
                     f'{title}  {Path(entry["path"]).name}  ·  {entry["start"]:.1f}s / {duration:.1f}s'
                     + source_suffix + opacity_suffix + pan_suffix
                     + position_suffix + size_suffix + rotation_suffix
-                    + flip_suffix + fade_suffix
+                    + flip_suffix + fade_suffix + fade_curve_suffix
                 )
                 item.setData(Qt.ItemDataRole.UserRole,(kind,idx))
                 item.setToolTip(str(entry['path']))

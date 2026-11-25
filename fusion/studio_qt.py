@@ -131,6 +131,21 @@ def _fps_text(raw):
     return f'{value:.2f} fps'
 
 
+def _audio_text(value):
+    """Display text for a source's audio presence.
+
+    media.probe returns 'audio' as a bool (any audio stream in the
+    source); True reads 'con audio', False reads 'sin audio', and a
+    missing or non-bool value returns '' so the caller keeps its
+    exact previous text instead of inventing a presence.
+    """
+    if value is True:
+        return 'con audio'
+    if value is False:
+        return 'sin audio'
+    return ''
+
+
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
     try:
@@ -1423,7 +1438,20 @@ class StudioWindow(QMainWindow):
             # renders -r 30) and is not touched by this piece.
             fps_text = _fps_text(info.get('fps'))
             fps_suffix = f' · {fps_text}' if fps_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix)
+            # Source audio presence (fusion-media-info-audio-label):
+            # probe() already returns whether the source carries an
+            # audio stream, and open_project already branches on it
+            # below (the source waveform worker only starts when
+            # there is audio), but this info line named only size,
+            # duration and rate, so a silent source and one with
+            # audio of the same size, duration and rate read
+            # byte-identical here (measured probe: probe audio
+            # False vs True, SAME_MEDIA=True). Name the presence
+            # from _audio_text; a missing or non-bool value keeps
+            # the exact old line instead of inventing one.
+            audio_text = _audio_text(info.get('audio'))
+            audio_suffix = f' · {audio_text}' if audio_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

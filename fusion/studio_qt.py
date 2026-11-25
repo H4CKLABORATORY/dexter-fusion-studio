@@ -110,6 +110,27 @@ def format_time(seconds):
     return f'{hrs:02}:{minutes:02}:{secs:02}:{frames:02}'
 
 
+def _fps_text(raw):
+    """Display text for a source frame rate.
+
+    media.probe returns the raw avg_frame_rate rational ('24/1',
+    '30000/1001'); an integral rate reads as an integer ('24 fps'),
+    a fractional one with two decimals ('29.97 fps'), and a missing,
+    zero or unparseable rate returns '' so the caller keeps its
+    exact previous text instead of inventing a rate.
+    """
+    try:
+        num, sep, den = str(raw or '').partition('/')
+        value = float(num) / float(den) if sep else float(num)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return ''
+    if value <= 0:
+        return ''
+    if abs(value - round(value)) < 0.01:
+        return f'{int(round(value))} fps'
+    return f'{value:.2f} fps'
+
+
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
     try:
@@ -1388,7 +1409,21 @@ class StudioWindow(QMainWindow):
             else:
                 self.timeline.thumbnail = None
             self.media_list.addItem(item)
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s")
+            # Source frame rate (fusion-media-info-fps-label):
+            # probe() already returns the source's avg_frame_rate,
+            # but this info line named only size and duration, so
+            # two sources of the same size and duration at 24 and
+            # 60 fps read byte-identical here (measured probe:
+            # probe fps '24/1' vs '60/1', SAME_MEDIA=True) although
+            # the composition treats their frame cadence
+            # differently (NEXT_TASK: verify clips of different
+            # FPS). Name the rate from _fps_text; an unknown rate
+            # (missing/zero/unparseable) keeps the exact old line.
+            # The footer's '30 fps' is the OUTPUT rate (engine
+            # renders -r 30) and is not touched by this piece.
+            fps_text = _fps_text(info.get('fps'))
+            fps_suffix = f' · {fps_text}' if fps_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

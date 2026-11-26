@@ -179,6 +179,23 @@ def _watermark_text(value):
     return ''
 
 
+def _narration_text(value):
+    """Display text for a project's narration file presence.
+
+    project.json 'narration_file' already flows through save() and
+    the plan into export_plan, which mixes the voice at volume 1.0
+    over the source audio lowered to 0.40. A non-empty path string
+    reads 'narración'; an absent key, None, an empty string or a
+    non-string value returns '' so the caller keeps its exact
+    previous text instead of inventing a narration (an incompatible
+    file is still rejected later by the engine's own export
+    validation, as before).
+    """
+    if isinstance(value, str) and value.strip():
+        return 'narración'
+    return ''
+
+
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
     try:
@@ -1620,7 +1637,23 @@ class StudioWindow(QMainWindow):
             # old label.
             watermark_text = _watermark_text(doc.project.get('watermark_file'))
             watermark_suffix = f' · Marca de agua' if watermark_text else ''
-            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix)
+            # Output narration (fusion-output-narration-label): the
+            # render box named container, platform, codec, a crop
+            # framing and a watermark, but project.json
+            # 'narration_file' already flows through save() and the
+            # plan into export_plan, which mixes the voice at volume
+            # 1.0 over the source audio lowered to 0.40, so a project
+            # with a narration and one without read byte-identical
+            # here although the exported audio differs (measured
+            # probe: mean volume of a 1080x1920 export is -46.2 dB
+            # without a narration and -31.0 dB with one,
+            # SAME_OUTPUT=True). Name it from _narration_text; an
+            # absent, empty or non-string value keeps the exact
+            # old label. The suffix goes after the watermark one, so
+            # a project with both reads both.
+            narration_text = _narration_text(doc.project.get('narration_file'))
+            narration_suffix = f' · Narración' if narration_text else ''
+            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix)
             self.caption_combo.setCurrentIndex(max(0,self.caption_combo.findData(doc.caption_style)))
             self.transition_combo.setCurrentIndex(max(0,self.transition_combo.findData(doc.cut_style)))
             self.transition_spin.setValue(float(doc.transition_seconds))

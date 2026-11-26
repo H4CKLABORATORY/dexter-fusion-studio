@@ -71,13 +71,13 @@ class MediaInfoAudioChannelsLabelTests(unittest.TestCase):
         line, info = self._media_line('mono', '1')
         self.assertEqual(info['audio_channels'], 1)
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 44100 Hz')
+                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 44100 Hz · 70 kbps')
 
     def test_stereo_source_labels_stereo(self):
         line, info = self._media_line('stereo', '2')
         self.assertEqual(info['audio_channels'], 2)
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · estéreo · 44100 Hz')
+                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · estéreo · 44100 Hz · 128 kbps')
 
     def test_channel_lines_differ(self):
         self.assertNotEqual(self._media_line('mono', '1')[0],

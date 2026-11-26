@@ -70,13 +70,13 @@ class MediaInfoAudioCodecLabelTests(unittest.TestCase):
         line, info = self._media_line('aac', 'aac')
         self.assertEqual(info['audio_codec'], 'aac')
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 44100 Hz')
+                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 44100 Hz · 70 kbps')
 
     def test_mp3_source_labels_its_audio_codec(self):
         line, info = self._media_line('mp3', 'libmp3lame')
         self.assertEqual(info['audio_codec'], 'mp3')
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio mp3 · mono · 44100 Hz')
+                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio mp3 · mono · 44100 Hz · 64 kbps')
 
     def test_audio_codec_lines_differ(self):
         self.assertNotEqual(self._media_line('aac', 'aac')[0],

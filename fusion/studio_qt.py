@@ -210,6 +210,25 @@ def _audio_sample_rate_text(value):
     return ''
 
 
+def _audio_bit_rate_text(value):
+    """Display text for a source's audio bit rate.
+
+    media.probe returns 'audio_bit_rate' as the ffprobe bit_rate
+    of the audio stream, in bits per second; a positive integer
+    reads in whole kbps, rounded ('65 kbps' for 64914), and a
+    missing, zero, negative, sub-kbps, bool or non-integer value
+    returns '' so the caller keeps its exact previous text
+    instead of inventing a bit rate.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        return ''
+    if value > 0:
+        kbps = round(value / 1000)
+        if kbps > 0:
+            return f'{kbps} kbps'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -1642,7 +1661,23 @@ class StudioWindow(QMainWindow):
             # a sample rate.
             audio_sample_rate_text = _audio_sample_rate_text(info.get('audio_sample_rate'))
             audio_sample_rate_suffix = f' · {audio_sample_rate_text}' if audio_sample_rate_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix)
+            # Source audio bit rate (fusion-media-info-audio-bitrate-label):
+            # probe() did not ask ffprobe for the audio stream's
+            # bit rate, and this info line named only the audio
+            # presence, codec, channel count and sample rate, so
+            # two sources of the same size, duration, rate, codecs,
+            # channels and sample rate, one with 64k audio and one
+            # with 192k audio, read byte-identical here (measured
+            # probe: ffprobe audio bit_rate 64914 vs 130160, probe
+            # dicts byte-identical with no audio_bit_rate key,
+            # SAME_MEDIA=True). Name the rate from
+            # _audio_bit_rate_text, in whole kbps ('65 kbps'); a
+            # missing, zero or non-integer value (including a
+            # silent source) keeps the exact old line instead of
+            # inventing a bit rate.
+            audio_bit_rate_text = _audio_bit_rate_text(info.get('audio_bit_rate'))
+            audio_bit_rate_suffix = f' · {audio_bit_rate_text}' if audio_bit_rate_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

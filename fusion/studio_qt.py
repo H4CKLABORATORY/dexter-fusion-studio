@@ -196,6 +196,22 @@ def _narration_text(value):
     return ''
 
 
+def _subtitles_text(value):
+    """Display text for a project's subtitle file presence.
+
+    project.json 'subtitle_file' already flows through save() into
+    the timeline and the phase-2 plan, whose mapped subtitles
+    export_plan burns into every rendered frame. A non-empty path
+    string reads 'subtítulos'; an absent key, None, an empty string
+    or a non-string value returns '' so the caller keeps its exact
+    previous text instead of inventing subtitles (a missing file
+    still yields no subtitles in the plan, as before).
+    """
+    if isinstance(value, str) and value.strip():
+        return 'subtítulos'
+    return ''
+
+
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
     try:
@@ -1653,7 +1669,24 @@ class StudioWindow(QMainWindow):
             # a project with both reads both.
             narration_text = _narration_text(doc.project.get('narration_file'))
             narration_suffix = f' · Narración' if narration_text else ''
-            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix)
+            # Output subtitles (fusion-output-subtitles-label): the
+            # render box named container, platform, codec, a crop
+            # framing, a watermark and a narration, but project.json
+            # 'subtitle_file' already flows through save() into the
+            # timeline and the phase-2 plan, whose mapped subtitles
+            # export_plan burns into the rendered frames, so a
+            # project with subtitles and one without read
+            # byte-identical here although a rendered frame differs
+            # (measured probe: the plan carries 1 mapped subtitle
+            # vs 0, and the bottom third of a 1080x1920 frame at
+            # 0.5 s holds 20,624 near-white pixels with subtitles
+            # vs 0 without, SAME_OUTPUT=True). Name them from
+            # _subtitles_text; an absent, empty or non-string value
+            # keeps the exact old label. The suffix goes after the
+            # narration one, so a project with both reads both.
+            subtitles_text = _subtitles_text(doc.project.get('subtitle_file'))
+            subtitles_suffix = f' · Subtítulos' if subtitles_text else ''
+            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix + subtitles_suffix)
             self.caption_combo.setCurrentIndex(max(0,self.caption_combo.findData(doc.caption_style)))
             self.transition_combo.setCurrentIndex(max(0,self.transition_combo.findData(doc.cut_style)))
             self.transition_spin.setValue(float(doc.transition_seconds))

@@ -66,7 +66,7 @@ class MediaInfoAudioLabelTests(unittest.TestCase):
 
     def test_source_with_audio_labels_it(self):
         self.assertEqual(self._media_line(True),
-                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4')
+                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac')
 
     def test_silent_source_labels_it(self):
         self.assertEqual(self._media_line(False),

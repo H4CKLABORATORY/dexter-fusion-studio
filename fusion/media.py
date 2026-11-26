@@ -18,11 +18,13 @@ def probe(source):
     data=json.loads(run([binary,'-v','error','-show_entries','stream=index,codec_type,codec_name,width,height,avg_frame_rate:format=duration', '-of','json',str(source)]).stdout)
     video=next((s for s in data.get('streams',[]) if s['codec_type']=='video'),None)
     if video is None: raise ValueError('No hay pista de video')
+    audio_stream=next((s for s in data.get('streams',[]) if s['codec_type']=='audio'),None)
     return {'duration':float(data.get('format',{}).get('duration') or 0),
             'width':int(video.get('width') or 0),'height':int(video.get('height') or 0),
             'fps':video.get('avg_frame_rate',''),
             'codec':video.get('codec_name',''),
-            'audio':any(s['codec_type']=='audio' for s in data.get('streams',[]))}
+            'audio':any(s['codec_type']=='audio' for s in data.get('streams',[])),
+            'audio_codec':audio_stream.get('codec_name','') if audio_stream else ''}
 
 def silence_ranges(source, minimum=.5, threshold='-34dB'):
     binary=required('ffmpeg')

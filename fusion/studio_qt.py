@@ -160,6 +160,20 @@ def _codec_text(value):
     return ''
 
 
+def _audio_codec_text(value):
+    """Display text for a source's audio codec.
+
+    media.probe returns 'audio_codec' as the ffprobe codec_name of
+    the audio stream ('aac', 'mp3', 'opus'); a non-empty string
+    reads as the codec name itself, and a missing, empty or
+    non-string value returns '' so the caller keeps its exact
+    previous text instead of inventing an audio codec.
+    """
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -1546,7 +1560,23 @@ class StudioWindow(QMainWindow):
             # with audio and a named codec reads both.
             codec_text = _codec_text(info.get('codec'))
             codec_suffix = f' · {codec_text}' if codec_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix)
+            # Source audio codec (fusion-media-info-audio-codec-label):
+            # probe() already asked ffprobe for the codec_name of
+            # every stream but kept only the video stream's, and
+            # this info line named only the audio presence, so two
+            # sources of the same size, duration, rate and video
+            # codec with AAC audio and with MP3 audio read
+            # byte-identical here (measured probe: ffprobe audio
+            # codec_name 'aac' vs 'mp3', probe dicts byte-identical
+            # with no audio_codec key, SAME_MEDIA=True). Name the
+            # audio codec from _audio_codec_text, read as
+            # 'audio <name>' so it never merges with the video
+            # codec named just before it; a missing, empty or
+            # non-string value (including a silent source) keeps
+            # the exact old line instead of inventing one.
+            audio_codec_text = _audio_codec_text(info.get('audio_codec'))
+            audio_codec_suffix = f' · audio {audio_codec_text}' if audio_codec_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

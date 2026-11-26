@@ -71,13 +71,13 @@ class MediaInfoAudioSampleRateLabelTests(unittest.TestCase):
         line, info = self._media_line('sr44', '44100')
         self.assertEqual(info['audio_sample_rate'], 44100)
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 44100 Hz · 70 kbps')
+                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 44100 Hz · 70 kbps · video 443 kbps')
 
     def test_48000_source_labels_its_rate(self):
         line, info = self._media_line('sr48', '48000')
         self.assertEqual(info['audio_sample_rate'], 48000)
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 48000 Hz · 70 kbps')
+                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 48000 Hz · 70 kbps · video 443 kbps')
 
     def test_rate_lines_differ(self):
         self.assertNotEqual(self._media_line('sr44', '44100')[0],
@@ -87,7 +87,7 @@ class MediaInfoAudioSampleRateLabelTests(unittest.TestCase):
         line, info = self._media_line('silent', None)
         self.assertEqual(info['audio_sample_rate'], 0)
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · sin audio · mpeg4')
+                         '◷  320×180 · 2.0s · 24 fps · sin audio · mpeg4 · video 443 kbps')
 
     def test_helper_values(self):
         self.assertEqual(_audio_sample_rate_text(44100), '44100 Hz')

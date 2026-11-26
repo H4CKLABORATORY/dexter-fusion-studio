@@ -71,13 +71,13 @@ class MediaInfoAudioBitrateLabelTests(unittest.TestCase):
         line, info = self._media_line('br64', '64k')
         self.assertEqual(info['audio_bit_rate'], 64914)
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 44100 Hz · 65 kbps')
+                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 44100 Hz · 65 kbps · video 443 kbps')
 
     def test_192k_source_labels_its_bit_rate(self):
         line, info = self._media_line('br192', '192k')
         self.assertEqual(info['audio_bit_rate'], 130160)
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 44100 Hz · 130 kbps')
+                         '◷  320×180 · 2.0s · 24 fps · con audio · mpeg4 · audio aac · mono · 44100 Hz · 130 kbps · video 443 kbps')
 
     def test_bit_rate_lines_differ(self):
         self.assertNotEqual(self._media_line('br64', '64k')[0],
@@ -87,7 +87,7 @@ class MediaInfoAudioBitrateLabelTests(unittest.TestCase):
         line, info = self._media_line('silent', None)
         self.assertEqual(info['audio_bit_rate'], 0)
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · sin audio · mpeg4')
+                         '◷  320×180 · 2.0s · 24 fps · sin audio · mpeg4 · video 443 kbps')
 
     def test_helper_values(self):
         self.assertEqual(_audio_bit_rate_text(64000), '64 kbps')

@@ -63,13 +63,13 @@ class MediaInfoCodecLabelTests(unittest.TestCase):
         line, info = self._media_line('mpeg4')
         self.assertEqual(info['codec'], 'mpeg4')
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · sin audio · mpeg4')
+                         '◷  320×180 · 2.0s · 24 fps · sin audio · mpeg4 · video 443 kbps')
 
     def test_h264_source_labels_its_codec(self):
         line, info = self._media_line('libx264')
         self.assertEqual(info['codec'], 'h264')
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · sin audio · h264')
+                         '◷  320×180 · 2.0s · 24 fps · sin audio · h264 · video 226 kbps')
 
     def test_codec_lines_differ(self):
         self.assertNotEqual(self._media_line('mpeg4')[0],

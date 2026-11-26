@@ -23,6 +23,7 @@ def probe(source):
             'width':int(video.get('width') or 0),'height':int(video.get('height') or 0),
             'fps':video.get('avg_frame_rate',''),
             'codec':video.get('codec_name',''),
+            'video_bit_rate':int(video.get('bit_rate') or 0),
             'audio':any(s['codec_type']=='audio' for s in data.get('streams',[])),
             'audio_codec':audio_stream.get('codec_name','') if audio_stream else '',
             'audio_channels':int(audio_stream.get('channels') or 0) if audio_stream else 0,

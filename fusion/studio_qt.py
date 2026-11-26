@@ -229,6 +229,27 @@ def _audio_bit_rate_text(value):
     return ''
 
 
+def _video_bit_rate_text(value):
+    """Display text for a source's video bit rate.
+
+    media.probe returns 'video_bit_rate' as the ffprobe bit_rate
+    of the video stream, in bits per second; a positive integer
+    reads in whole kbps, rounded ('698 kbps' for 698340), and a
+    missing, zero, negative, sub-kbps, bool or non-integer value
+    returns '' so the caller keeps its exact previous text
+    instead of inventing a bit rate. The caller prefixes it
+    with 'video' so it never merges with the audio bit rate
+    named just before it.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        return ''
+    if value > 0:
+        kbps = round(value / 1000)
+        if kbps > 0:
+            return f'{kbps} kbps'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -1677,7 +1698,26 @@ class StudioWindow(QMainWindow):
             # inventing a bit rate.
             audio_bit_rate_text = _audio_bit_rate_text(info.get('audio_bit_rate'))
             audio_bit_rate_suffix = f' · {audio_bit_rate_text}' if audio_bit_rate_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix)
+            # Source video bit rate (fusion-media-info-video-bitrate-label):
+            # probe() already asked ffprobe for the bit rate of
+            # every stream (audio-bitrate piece) but kept only
+            # the audio stream's, and this info line named only
+            # the size, duration, rate, audio presence, codecs,
+            # channels, sample rate and audio bit rate, so two
+            # silent sources of the same size, duration, rate and
+            # codec, one with 400k video and one with 2000k video,
+            # read byte-identical here (measured probe: ffprobe
+            # video bit_rate 698340 vs 1325704, probe dicts
+            # byte-identical with no video_bit_rate key,
+            # SAME_MEDIA=True). Name the rate from
+            # _video_bit_rate_text, in whole kbps, read as
+            # 'video N kbps' after the audio suffixes so it never
+            # merges with the audio bit rate; a missing, zero or
+            # non-integer value keeps the exact old line instead
+            # of inventing a bit rate.
+            video_bit_rate_text = _video_bit_rate_text(info.get('video_bit_rate'))
+            video_bit_rate_suffix = f' · video {video_bit_rate_text}' if video_bit_rate_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

@@ -146,6 +146,20 @@ def _audio_text(value):
     return ''
 
 
+def _codec_text(value):
+    """Display text for a source's video codec.
+
+    media.probe returns 'codec' as the ffprobe codec_name of the
+    video stream ('h264', 'mpeg4', 'hevc'); a non-empty string
+    reads as the codec name itself, and a missing, empty or
+    non-string value returns '' so the caller keeps its exact
+    previous text instead of inventing a codec.
+    """
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -1517,7 +1531,22 @@ class StudioWindow(QMainWindow):
             # the exact old line instead of inventing one.
             audio_text = _audio_text(info.get('audio'))
             audio_suffix = f' · {audio_text}' if audio_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix)
+            # Source video codec (fusion-media-info-codec-label):
+            # probe() already asked ffprobe for the video stream's
+            # codec_name but dropped it, and this info line named
+            # only size, duration, rate and audio presence, so two
+            # sources of the same size, duration and rate encoded
+            # as MPEG-4 part 2 and as H.264 read byte-identical
+            # here (measured probe: ffprobe codec_name 'mpeg4' vs
+            # 'h264', probe dicts byte-identical with no codec
+            # key, SAME_MEDIA=True). Name the codec from
+            # _codec_text; a missing, empty or non-string value
+            # keeps the exact old line instead of inventing one.
+            # The suffix goes after the audio one, so a source
+            # with audio and a named codec reads both.
+            codec_text = _codec_text(info.get('codec'))
+            codec_suffix = f' · {codec_text}' if codec_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

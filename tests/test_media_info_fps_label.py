@@ -58,11 +58,11 @@ class MediaInfoFpsLabelTests(unittest.TestCase):
 
     def test_24fps_source_labels_its_rate(self):
         self.assertEqual(self._media_line(24),
-                         '◷  320×180 · 2.0s · 24 fps · sin audio')
+                         '◷  320×180 · 2.0s · 24 fps · sin audio · mpeg4')
 
     def test_60fps_source_labels_its_rate(self):
         self.assertEqual(self._media_line(60),
-                         '◷  320×180 · 2.0s · 60 fps · sin audio')
+                         '◷  320×180 · 2.0s · 60 fps · sin audio · mpeg4')
 
     def test_24_and_60_lines_differ(self):
         self.assertNotEqual(self._media_line(24), self._media_line(60))

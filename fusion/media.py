@@ -21,6 +21,7 @@ def probe(source):
     return {'duration':float(data.get('format',{}).get('duration') or 0),
             'width':int(video.get('width') or 0),'height':int(video.get('height') or 0),
             'fps':video.get('avg_frame_rate',''),
+            'codec':video.get('codec_name',''),
             'audio':any(s['codec_type']=='audio' for s in data.get('streams',[]))}
 
 def silence_ranges(source, minimum=.5, threshold='-34dB'):

@@ -194,6 +194,22 @@ def _audio_channels_text(value):
     return ''
 
 
+def _audio_sample_rate_text(value):
+    """Display text for a source's audio sample rate.
+
+    media.probe returns 'audio_sample_rate' as the ffprobe
+    sample_rate of the audio stream; a positive integer reads
+    'N Hz', and a missing, zero, negative, bool or non-integer
+    value returns '' so the caller keeps its exact previous
+    text instead of inventing a sample rate.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        return ''
+    if value > 0:
+        return f'{value} Hz'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -1611,7 +1627,22 @@ class StudioWindow(QMainWindow):
             # line instead of inventing a layout.
             audio_channels_text = _audio_channels_text(info.get('audio_channels'))
             audio_channels_suffix = f' · {audio_channels_text}' if audio_channels_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix)
+            # Source audio sample rate (fusion-media-info-audio-sample-rate-label):
+            # probe() did not ask ffprobe for the audio stream's
+            # sample rate, and this info line named only the audio
+            # presence, codec and channel count, so two sources of
+            # the same size, duration, rate, codecs and channels,
+            # one with 44100 Hz audio and one with 48000 Hz audio,
+            # read byte-identical here (measured probe: ffprobe
+            # sample_rate 44100 vs 48000, probe dicts byte-identical
+            # with no audio_sample_rate key, SAME_MEDIA=True). Name
+            # the rate from _audio_sample_rate_text ('N Hz'); a
+            # missing, zero or non-integer value (including a silent
+            # source) keeps the exact old line instead of inventing
+            # a sample rate.
+            audio_sample_rate_text = _audio_sample_rate_text(info.get('audio_sample_rate'))
+            audio_sample_rate_suffix = f' · {audio_sample_rate_text}' if audio_sample_rate_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

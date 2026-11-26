@@ -174,6 +174,26 @@ def _audio_codec_text(value):
     return ''
 
 
+def _audio_channels_text(value):
+    """Display text for a source's audio channel count.
+
+    media.probe returns 'audio_channels' as the ffprobe channels
+    count of the audio stream; 1 reads 'mono', 2 reads 'estéreo',
+    more read 'N canales', and a missing, zero, negative, bool or
+    non-integer value returns '' so the caller keeps its exact
+    previous text instead of inventing a channel layout.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        return ''
+    if value == 1:
+        return 'mono'
+    if value == 2:
+        return 'estéreo'
+    if value > 2:
+        return f'{value} canales'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -1576,7 +1596,22 @@ class StudioWindow(QMainWindow):
             # the exact old line instead of inventing one.
             audio_codec_text = _audio_codec_text(info.get('audio_codec'))
             audio_codec_suffix = f' · audio {audio_codec_text}' if audio_codec_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix)
+            # Source audio channels (fusion-media-info-audio-channels-label):
+            # probe() did not ask ffprobe for the audio stream's
+            # channel count, and this info line named only the
+            # audio presence and codec, so two sources of the same
+            # size, duration, rate and codecs, one with mono audio
+            # and one with stereo audio, read byte-identical here
+            # (measured probe: ffprobe channels 1 vs 2, probe
+            # dicts byte-identical with no audio_channels key,
+            # SAME_MEDIA=True). Name the count from
+            # _audio_channels_text ('mono' / 'estéreo' /
+            # 'N canales'); a missing, zero or non-integer value
+            # (including a silent source) keeps the exact old
+            # line instead of inventing a layout.
+            audio_channels_text = _audio_channels_text(info.get('audio_channels'))
+            audio_channels_suffix = f' · {audio_channels_text}' if audio_channels_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

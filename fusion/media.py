@@ -15,7 +15,7 @@ def run(cmd,*,cwd=None):
 
 def probe(source):
     binary=required('ffprobe')
-    data=json.loads(run([binary,'-v','error','-show_entries','stream=index,codec_type,codec_name,width,height,avg_frame_rate:format=duration', '-of','json',str(source)]).stdout)
+    data=json.loads(run([binary,'-v','error','-show_entries','stream=index,codec_type,codec_name,width,height,avg_frame_rate,channels:format=duration', '-of','json',str(source)]).stdout)
     video=next((s for s in data.get('streams',[]) if s['codec_type']=='video'),None)
     if video is None: raise ValueError('No hay pista de video')
     audio_stream=next((s for s in data.get('streams',[]) if s['codec_type']=='audio'),None)
@@ -24,7 +24,8 @@ def probe(source):
             'fps':video.get('avg_frame_rate',''),
             'codec':video.get('codec_name',''),
             'audio':any(s['codec_type']=='audio' for s in data.get('streams',[])),
-            'audio_codec':audio_stream.get('codec_name','') if audio_stream else ''}
+            'audio_codec':audio_stream.get('codec_name','') if audio_stream else '',
+            'audio_channels':int(audio_stream.get('channels') or 0) if audio_stream else 0}
 
 def silence_ranges(source, minimum=.5, threshold='-34dB'):
     binary=required('ffmpeg')

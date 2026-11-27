@@ -75,23 +75,23 @@ class OutputCaptionStyleLabelTests(unittest.TestCase):
 
     def test_karaoke_subtitles_label_the_style(self):
         self.assertEqual(self._output_label(True, 'karaoke'),
-                         'MP4 · YOUTUBE · H.264 · Subtítulos · estilo karaoke')
+                         'MP4 · YOUTUBE · H.264 · Subtítulos · estilo karaoke · Efecto: hype')
 
     def test_punch_subtitles_label_the_style(self):
         self.assertEqual(self._output_label(True, 'punch'),
-                         'MP4 · YOUTUBE · H.264 · Subtítulos · estilo punch')
+                         'MP4 · YOUTUBE · H.264 · Subtítulos · estilo punch · Efecto: hype')
 
     def test_classic_subtitles_keep_exact_old_label(self):
         self.assertEqual(self._output_label(True, 'classic'),
-                         'MP4 · YOUTUBE · H.264 · Subtítulos')
+                         'MP4 · YOUTUBE · H.264 · Subtítulos · Efecto: hype')
 
     def test_karaoke_without_subtitles_keeps_exact_old_label(self):
         self.assertEqual(self._output_label(False, 'karaoke'),
-                         'MP4 · YOUTUBE · H.264')
+                         'MP4 · YOUTUBE · H.264 · Efecto: hype')
 
     def test_unknown_style_keeps_exact_old_label(self):
         self.assertEqual(self._output_label(True, 'neon'),
-                         'MP4 · YOUTUBE · H.264 · Subtítulos')
+                         'MP4 · YOUTUBE · H.264 · Subtítulos · Efecto: hype')
 
     def test_labels_differ(self):
         self.assertNotEqual(self._output_label(True, 'classic'),

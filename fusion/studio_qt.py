@@ -350,6 +350,39 @@ def _cut_style_text(value):
     return ''
 
 
+def _effects_text(values):
+    """Display text for a document's uniform clip effect.
+
+    Each clip's effect already flows through save() into the
+    timeline and the phase-2 plan as clip_effects, and
+    export_plan renders every clip with its own EFFECTS filter
+    (falling back to the project effect only when a plan carries
+    no per-clip list, which a saved timeline always does). Only
+    a uniform non-default effect describes the whole render: a
+    non-empty list whose clips all share one effect that is a
+    real EFFECTS key other than 'clean' (the default) reads as
+    that effect; a mixed list, an all-'clean' list, an unknown
+    or non-string effect, an empty list or a non-iterable value
+    returns '' so the caller keeps its exact previous text
+    instead of inventing one effect for the whole render (the
+    clip info already names each clip's own effect).
+    """
+    try:
+        effects = list(values)
+    except TypeError:
+        return ''
+    if not effects:
+        return ''
+    first = effects[0]
+    if not isinstance(first, str) or first == 'clean':
+        return ''
+    if first not in EFFECTS:
+        return ''
+    if any(effect != first for effect in effects):
+        return ''
+    return first
+
+
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
     try:
@@ -1976,7 +2009,29 @@ class StudioWindow(QMainWindow):
                 cut_style_suffix = ' · Transición: fundido'
             else:
                 cut_style_suffix = ''
-            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix + subtitles_suffix + caption_style_suffix + cut_style_suffix)
+            # Output effects (fusion-output-effects-label): the
+            # render box named the framing, watermark, narration,
+            # subtitles, their style and the cut style, but never
+            # the effect, but each clip's effect already flows
+            # through save() into the timeline and the phase-2
+            # plan as clip_effects, and export_plan renders every
+            # clip with its own EFFECTS filter, so a project with
+            # every clip in 'clean' and one with every clip in
+            # 'hype' read byte-identical here although the
+            # exports differ (measured probe: same source, two
+            # 2 s clips, the frame at 1.0 s differs in thousands
+            # of bytes between the two exports, SAME_OUTPUT=True).
+            # Name it from _effects_text over the clips' own
+            # effects, only when one non-default effect describes
+            # the whole render exactly; a mixed project keeps the
+            # exact old label (the clip info already names each
+            # clip's own effect). The suffix goes last, after the
+            # cut-style one.
+            effects_text = _effects_text(
+                [clip.effect for clip in doc.clips])
+            effects_suffix = (
+                f' · Efecto: {effects_text}' if effects_text else '')
+            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix + subtitles_suffix + caption_style_suffix + cut_style_suffix + effects_suffix)
             self.caption_combo.setCurrentIndex(max(0,self.caption_combo.findData(doc.caption_style)))
             self.transition_combo.setCurrentIndex(max(0,self.transition_combo.findData(doc.cut_style)))
             self.transition_spin.setValue(float(doc.transition_seconds))

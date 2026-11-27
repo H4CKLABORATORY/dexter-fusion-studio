@@ -76,19 +76,19 @@ class OutputSubtitlesLabelTests(unittest.TestCase):
 
     def test_subtitled_project_labels_it(self):
         self.assertEqual(self._output_label('real'),
-                         'MP4 · YOUTUBE · H.264 · Subtítulos')
+                         'MP4 · YOUTUBE · H.264 · Subtítulos · Efecto: hype')
 
     def test_no_subtitles_keeps_exact_old_label(self):
         self.assertEqual(self._output_label('none'),
-                         'MP4 · YOUTUBE · H.264')
+                         'MP4 · YOUTUBE · H.264 · Efecto: hype')
 
     def test_absent_subtitles_keeps_exact_old_label(self):
         self.assertEqual(self._output_label('absent'),
-                         'MP4 · YOUTUBE · H.264')
+                         'MP4 · YOUTUBE · H.264 · Efecto: hype')
 
     def test_empty_subtitles_keeps_exact_old_label(self):
         self.assertEqual(self._output_label('empty'),
-                         'MP4 · YOUTUBE · H.264')
+                         'MP4 · YOUTUBE · H.264 · Efecto: hype')
 
     def test_labels_differ(self):
         self.assertNotEqual(self._output_label('none'),

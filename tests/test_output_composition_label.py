@@ -67,15 +67,15 @@ class OutputCompositionLabelTests(unittest.TestCase):
 
     def test_crop_project_labels_its_framing(self):
         self.assertEqual(self._output_label('crop'),
-                         'MP4 · YOUTUBE · H.264 · Encuadre: recorte')
+                         'MP4 · YOUTUBE · H.264 · Encuadre: recorte · Efecto: hype')
 
     def test_fit_project_keeps_exact_old_label(self):
         self.assertEqual(self._output_label('fit'),
-                         'MP4 · YOUTUBE · H.264')
+                         'MP4 · YOUTUBE · H.264 · Efecto: hype')
 
     def test_absent_composition_keeps_exact_old_label(self):
         self.assertEqual(self._output_label(None),
-                         'MP4 · YOUTUBE · H.264')
+                         'MP4 · YOUTUBE · H.264 · Efecto: hype')
 
     def test_fit_and_crop_labels_differ(self):
         self.assertNotEqual(self._output_label('fit'),

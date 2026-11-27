@@ -77,19 +77,19 @@ class OutputNarrationLabelTests(unittest.TestCase):
 
     def test_narration_project_labels_it(self):
         self.assertEqual(self._output_label('real'),
-                         'MP4 · YOUTUBE · H.264 · Narración')
+                         'MP4 · YOUTUBE · H.264 · Narración · Efecto: hype')
 
     def test_no_narration_keeps_exact_old_label(self):
         self.assertEqual(self._output_label('none'),
-                         'MP4 · YOUTUBE · H.264')
+                         'MP4 · YOUTUBE · H.264 · Efecto: hype')
 
     def test_absent_narration_keeps_exact_old_label(self):
         self.assertEqual(self._output_label('absent'),
-                         'MP4 · YOUTUBE · H.264')
+                         'MP4 · YOUTUBE · H.264 · Efecto: hype')
 
     def test_empty_narration_keeps_exact_old_label(self):
         self.assertEqual(self._output_label('empty'),
-                         'MP4 · YOUTUBE · H.264')
+                         'MP4 · YOUTUBE · H.264 · Efecto: hype')
 
     def test_labels_differ(self):
         self.assertNotEqual(self._output_label('none'),

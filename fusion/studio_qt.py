@@ -417,6 +417,34 @@ def _zoom_text(values):
     return f'{float(first):.2f}'
 
 
+def _layers_text(layers):
+    """Display text for a document's composition layers (V2/A3).
+
+    StudioDocument.layers already flows through save() into the
+    timeline and the phase-2 plan, validate_layers gates it in
+    both, and export_plan composes it for real (compose_layers:
+    each V2 image is overlaid on the frames in its span and each
+    A3 music track is mixed into the audio). Only layers that
+    are really there describe the render: a dict whose 'images'
+    list is non-empty reads 'V2: n' and whose 'audio' list is
+    non-empty reads 'A3: m', joined when both are present; a
+    non-dict value, a missing key or a non-list entry counts as
+    no layers of that kind, and no layers at all returns '' so
+    the caller keeps its exact previous text instead of
+    inventing layers (the layer list already names each layer).
+    """
+    if not isinstance(layers, dict):
+        return ''
+    parts = []
+    images = layers.get('images')
+    if isinstance(images, (list, tuple)) and images:
+        parts.append(f'V2: {len(images)}')
+    audio = layers.get('audio')
+    if isinstance(audio, (list, tuple)) and audio:
+        parts.append(f'A3: {len(audio)}')
+    return ' · '.join(parts)
+
+
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
     try:
@@ -2087,7 +2115,31 @@ class StudioWindow(QMainWindow):
                 [clip.zoom for clip in doc.clips])
             zoom_suffix = (
                 f' · Zoom: {zoom_text}×' if zoom_text else '')
-            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix + subtitles_suffix + caption_style_suffix + cut_style_suffix + effects_suffix + zoom_suffix)
+            # Output layers (fusion-output-layers-label): the
+            # render box named the framing, watermark, narration,
+            # subtitles, their style, the cut style, the effect
+            # and the zoom, but never the composition layers, but
+            # doc.layers already flows through save() into the
+            # timeline and the phase-2 plan, and export_plan
+            # composes it for real (each V2 image overlaid on the
+            # frames in its span, each A3 music track mixed into
+            # the audio), so a project with no layers and one
+            # with an image and a music track read byte-identical
+            # here although the exports differ (measured probe:
+            # same source, two 2 s clips, plan layers 0/0 vs 1/1,
+            # the frame at 1.0 s differs in thousands of bytes
+            # and the mean volume differs by several dB between
+            # the two exports, SAME_OUTPUT=True). Name them from
+            # _layers_text over the document's own layers, with
+            # the house track names (V2 images, A3 music); a
+            # project with no layers keeps the exact old label
+            # (the layer list already names each layer). The
+            # suffix goes last, after the zoom one.
+            layers_text = _layers_text(
+                getattr(doc, 'layers', None))
+            layers_suffix = (
+                f' · Capas: {layers_text}' if layers_text else '')
+            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix + subtitles_suffix + caption_style_suffix + cut_style_suffix + effects_suffix + zoom_suffix + layers_suffix)
             self.caption_combo.setCurrentIndex(max(0,self.caption_combo.findData(doc.caption_style)))
             self.transition_combo.setCurrentIndex(max(0,self.transition_combo.findData(doc.cut_style)))
             self.transition_spin.setValue(float(doc.transition_seconds))

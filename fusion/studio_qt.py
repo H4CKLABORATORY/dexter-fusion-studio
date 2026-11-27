@@ -383,6 +383,40 @@ def _effects_text(values):
     return first
 
 
+def _zoom_text(values):
+    """Display text for a document's uniform clip zoom.
+
+    Each clip's zoom already flows through save() into the
+    timeline and the phase-2 plan as clip_zooms, and export_plan
+    crops and rescales every clip whose zoom is over 1.001 (the
+    same threshold the clip info uses to name a zoom). Only a
+    uniform zoom over that threshold describes the whole render:
+    a non-empty list whose clips all share one finite, numeric
+    (non-bool) zoom in the validated range (1.001, 1.6] reads as
+    that zoom with two decimals; a mixed list, an all-1.0 list, a
+    zoom at or under the render threshold, an out-of-range,
+    non-finite or non-numeric zoom, an empty list or a
+    non-iterable value returns '' so the caller keeps its exact
+    previous text instead of inventing one zoom for the whole
+    render (the clip info already names each clip's own zoom).
+    """
+    try:
+        zooms = list(values)
+    except TypeError:
+        return ''
+    if not zooms:
+        return ''
+    first = zooms[0]
+    if isinstance(first, bool) or not isinstance(first, (int, float)):
+        return ''
+    import math
+    if not math.isfinite(first) or not 1.001 < float(first) <= 1.6:
+        return ''
+    if any(zoom != first for zoom in zooms):
+        return ''
+    return f'{float(first):.2f}'
+
+
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
     try:
@@ -2031,7 +2065,29 @@ class StudioWindow(QMainWindow):
                 [clip.effect for clip in doc.clips])
             effects_suffix = (
                 f' · Efecto: {effects_text}' if effects_text else '')
-            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix + subtitles_suffix + caption_style_suffix + cut_style_suffix + effects_suffix)
+            # Output zoom (fusion-output-zoom-label): the render
+            # box named the framing, watermark, narration,
+            # subtitles, their style, the cut style and the
+            # effect, but never the zoom, but each clip's zoom
+            # already flows through save() into the timeline and
+            # the phase-2 plan as clip_zooms, and export_plan
+            # crops and rescales every clip whose zoom is over
+            # 1.001, so a project with every clip at 1.0 and one
+            # with every clip at 1.50 read byte-identical here
+            # although the exports differ (measured probe: same
+            # source, two 2 s clips, the frame at 1.0 s differs
+            # in thousands of bytes between the two exports,
+            # SAME_OUTPUT=True). Name it from _zoom_text over
+            # the clips' own zooms, only when one zoom over the
+            # render threshold describes the whole render
+            # exactly; a mixed project keeps the exact old label
+            # (the clip info already names each clip's own
+            # zoom). The suffix goes last, after the effects one.
+            zoom_text = _zoom_text(
+                [clip.zoom for clip in doc.clips])
+            zoom_suffix = (
+                f' · Zoom: {zoom_text}×' if zoom_text else '')
+            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix + subtitles_suffix + caption_style_suffix + cut_style_suffix + effects_suffix + zoom_suffix)
             self.caption_combo.setCurrentIndex(max(0,self.caption_combo.findData(doc.caption_style)))
             self.transition_combo.setCurrentIndex(max(0,self.transition_combo.findData(doc.cut_style)))
             self.transition_spin.setValue(float(doc.transition_seconds))

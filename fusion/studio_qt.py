@@ -332,6 +332,24 @@ def _caption_style_text(value):
     return ''
 
 
+def _cut_style_text(value):
+    """Display text for a document's cut style (transition).
+
+    StudioDocument.cut_style already flows through save() into
+    the timeline and the phase-2 plan, and export_plan renders
+    it for real: 'crossfade' blends each join over
+    transition_seconds (and shortens the total by that much per
+    join, only with more than one clip) and 'fade' fades every
+    clip in and out. 'crossfade' and 'fade' read as themselves;
+    'hard' (the default), an unknown or a non-string value
+    returns '' so the caller keeps its exact previous text
+    instead of inventing a transition.
+    """
+    if isinstance(value, str) and value in ('crossfade', 'fade'):
+        return value
+    return ''
+
+
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
     try:
@@ -1926,7 +1944,39 @@ class StudioWindow(QMainWindow):
             caption_style_suffix = (
                 f' · estilo {caption_style_text}'
                 if caption_style_text and subtitles_text else '')
-            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix + subtitles_suffix + caption_style_suffix)
+            # Output cut style (fusion-output-cut-style-label):
+            # the render box named the framing, watermark,
+            # narration, subtitles and their style, but never the
+            # cut style, but doc.cut_style already flows through
+            # save() into the timeline and the phase-2 plan, and
+            # export_plan renders it for real, so a hard project
+            # and a crossfade one read byte-identical here
+            # although the exports differ (measured probe: two
+            # 2 s clips render 4.0 s in hard and ~3.6 s in
+            # crossfade at 0.40 s, and a fade frame at 0.1 s
+            # differs from hard in thousands of bytes,
+            # SAME_OUTPUT=True). Mirror the clip-info semantics
+            # exactly, from _cut_style_text: crossfade is an
+            # incoming join, so it is named with the document's
+            # transition_seconds only when there is more than
+            # one clip to join; 'fade' is named without a
+            # duration, because each clip fades with its own
+            # min(.20, duration/4), never transition_seconds.
+            # 'hard', an unknown or a non-string value keeps the
+            # exact old label. The suffix goes last, after the
+            # caption-style one.
+            cut_style_text = _cut_style_text(
+                getattr(doc, 'cut_style', 'hard'))
+            if cut_style_text == 'crossfade' and len(doc.clips) > 1:
+                transition_value = float(
+                    getattr(doc, 'transition_seconds', 0.25) or 0.25)
+                cut_style_suffix = (
+                    f' · Transición: crossfade {transition_value:.2f}s')
+            elif cut_style_text == 'fade':
+                cut_style_suffix = ' · Transición: fundido'
+            else:
+                cut_style_suffix = ''
+            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix + subtitles_suffix + caption_style_suffix + cut_style_suffix)
             self.caption_combo.setCurrentIndex(max(0,self.caption_combo.findData(doc.caption_style)))
             self.transition_combo.setCurrentIndex(max(0,self.transition_combo.findData(doc.cut_style)))
             self.transition_spin.setValue(float(doc.transition_seconds))

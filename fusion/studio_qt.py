@@ -250,6 +250,24 @@ def _video_bit_rate_text(value):
     return ''
 
 
+def _rotation_text(value):
+    """Display text for a source's display rotation.
+
+    media.probe returns 'rotation' as the ffprobe display-matrix
+    rotation of the video stream, in degrees, exactly as ffprobe
+    reports it (a phone recording stored sideways reports -90);
+    a non-zero integer reads 'rotación N°' with that value, and
+    a missing, zero, bool or non-integer value returns '' so
+    the caller keeps its exact previous text instead of
+    inventing a rotation.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        return ''
+    if value != 0:
+        return f'rotación {value}°'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -1846,7 +1864,26 @@ class StudioWindow(QMainWindow):
             # of inventing a bit rate.
             video_bit_rate_text = _video_bit_rate_text(info.get('video_bit_rate'))
             video_bit_rate_suffix = f' · video {video_bit_rate_text}' if video_bit_rate_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix)
+            # Source display rotation
+            # (fusion-media-info-rotation-label): probe() did
+            # not ask ffprobe for the video stream's display
+            # matrix, and this info line named only the size,
+            # duration, rate, audio presence, codecs, channels,
+            # sample rate and bit rates, so a source stored
+            # upright and the same source stored sideways (a
+            # phone recording whose tkhd display matrix ffprobe
+            # reports as rotation -90) read byte-identical here
+            # (measured probe: stream-copy twins differing only
+            # in the tkhd matrix, probe dicts byte-identical
+            # with no rotation key, SAME_MEDIA=True) although
+            # every player turns one of them on its side. Name
+            # the rotation from _rotation_text, after the video
+            # bit rate suffix; a missing or zero rotation (an
+            # upright source) keeps the exact old line instead
+            # of inventing one.
+            rotation_text = _rotation_text(info.get('rotation'))
+            rotation_suffix = f' · {rotation_text}' if rotation_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

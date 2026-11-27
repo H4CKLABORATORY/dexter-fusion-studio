@@ -15,10 +15,18 @@ def run(cmd,*,cwd=None):
 
 def probe(source):
     binary=required('ffprobe')
-    data=json.loads(run([binary,'-v','error','-show_entries','stream=index,codec_type,codec_name,width,height,avg_frame_rate,channels,sample_rate,bit_rate:format=duration', '-of','json',str(source)]).stdout)
+    data=json.loads(run([binary,'-v','error','-show_entries','stream=index,codec_type,codec_name,width,height,avg_frame_rate,channels,sample_rate,bit_rate:stream_side_data=rotation:format=duration', '-of','json',str(source)]).stdout)
     video=next((s for s in data.get('streams',[]) if s['codec_type']=='video'),None)
     if video is None: raise ValueError('No hay pista de video')
     audio_stream=next((s for s in data.get('streams',[]) if s['codec_type']=='audio'),None)
+    rotation=0
+    for side in (video.get('side_data_list') or []):
+        if isinstance(side,dict) and 'rotation' in side:
+            try:
+                rotation=int(side['rotation'])
+            except (TypeError,ValueError):
+                rotation=0
+            break
     return {'duration':float(data.get('format',{}).get('duration') or 0),
             'width':int(video.get('width') or 0),'height':int(video.get('height') or 0),
             'fps':video.get('avg_frame_rate',''),
@@ -28,7 +36,8 @@ def probe(source):
             'audio_codec':audio_stream.get('codec_name','') if audio_stream else '',
             'audio_channels':int(audio_stream.get('channels') or 0) if audio_stream else 0,
             'audio_sample_rate':int(audio_stream.get('sample_rate') or 0) if audio_stream else 0,
-            'audio_bit_rate':int(audio_stream.get('bit_rate') or 0) if audio_stream else 0}
+            'audio_bit_rate':int(audio_stream.get('bit_rate') or 0) if audio_stream else 0,
+            'rotation':rotation}
 
 def silence_ranges(source, minimum=.5, threshold='-34dB'):
     binary=required('ffmpeg')

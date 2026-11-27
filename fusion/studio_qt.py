@@ -316,6 +316,22 @@ def _subtitles_text(value):
     return ''
 
 
+def _caption_style_text(value):
+    """Display text for a document's animated caption style.
+
+    StudioDocument.caption_style already flows through save()
+    into the timeline and the phase-2 plan, and export_plan burns
+    a non-classic style as an animated ASS (karaoke word timing /
+    punch scale-in) instead of a plain SRT. 'karaoke' and 'punch'
+    read as themselves; 'classic' (the default), an unknown or a
+    non-string value returns '' so the caller keeps its exact
+    previous text instead of inventing a style.
+    """
+    if isinstance(value, str) and value in ('karaoke', 'punch'):
+        return value
+    return ''
+
+
 def _envelope(source, limit_seconds=240, buckets=1100):
     """Actual audio peaks decoded through FFmpeg (bounded memory and CPU)."""
     try:
@@ -1886,7 +1902,31 @@ class StudioWindow(QMainWindow):
             # narration one, so a project with both reads both.
             subtitles_text = _subtitles_text(doc.project.get('subtitle_file'))
             subtitles_suffix = f' · Subtítulos' if subtitles_text else ''
-            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix + subtitles_suffix)
+            # Output caption style
+            # (fusion-output-caption-style-label): the render box
+            # named the burned subtitles but never their style,
+            # but doc.caption_style already flows through save()
+            # into the timeline and the phase-2 plan, and
+            # export_plan burns a non-classic style as an animated
+            # ASS (karaoke word timing, punch scale-in, larger
+            # type at different margins) instead of the classic
+            # plain SRT, so a subtitled project in classic and one
+            # in karaoke read byte-identical here although a
+            # rendered frame differs (measured probe: same SRT,
+            # bottom band of a 1080x1920 frame at 0.5 s differs in
+            # thousands of bytes between the two exports,
+            # SAME_OUTPUT=True). Name a non-classic style from
+            # _caption_style_text, only alongside the subtitles it
+            # styles -- with no subtitles the style never reaches
+            # a frame -- after the subtitles suffix; 'classic', an
+            # unknown or a non-string value keeps the exact old
+            # label.
+            caption_style_text = _caption_style_text(
+                getattr(doc, 'caption_style', 'classic'))
+            caption_style_suffix = (
+                f' · estilo {caption_style_text}'
+                if caption_style_text and subtitles_text else '')
+            self.output_label.setText(f"MP4 · {doc.project.get('platform','youtube').upper()} · H.264" + composition_suffix + watermark_suffix + narration_suffix + subtitles_suffix + caption_style_suffix)
             self.caption_combo.setCurrentIndex(max(0,self.caption_combo.findData(doc.caption_style)))
             self.transition_combo.setCurrentIndex(max(0,self.transition_combo.findData(doc.cut_style)))
             self.transition_spin.setValue(float(doc.transition_seconds))

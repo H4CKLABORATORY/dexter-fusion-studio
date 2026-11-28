@@ -268,6 +268,34 @@ def _rotation_text(value):
     return ''
 
 
+def _aspect_text(value):
+    """Display text for a source's display aspect ratio.
+
+    media.probe returns 'display_aspect' as the ffprobe
+    display_aspect_ratio of the video stream, but only for an
+    anamorphic source (non-square sample aspect ratio), where
+    the size on screen differs from the coded size a player
+    shows ('4:3' for a 320x180 frame stored with SAR 3:4); a
+    well-formed positive 'N:M' ratio reads 'aspecto N:M', and
+    a missing, empty, malformed, zero-part or non-string value
+    returns '' so the caller keeps its exact previous text
+    instead of inventing an aspect.
+    """
+    if not isinstance(value, str):
+        return ''
+    num, sep, den = value.strip().partition(':')
+    if not sep:
+        return ''
+    try:
+        top = int(num)
+        bottom = int(den)
+    except ValueError:
+        return ''
+    if top <= 0 or bottom <= 0:
+        return ''
+    return f'aspecto {top}:{bottom}'
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -1883,7 +1911,27 @@ class StudioWindow(QMainWindow):
             # of inventing one.
             rotation_text = _rotation_text(info.get('rotation'))
             rotation_suffix = f' · {rotation_text}' if rotation_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix)
+            # Source display aspect ratio
+            # (fusion-media-info-aspect-label): probe() did
+            # not ask ffprobe for the video stream's aspect
+            # ratios, and this info line named only the coded
+            # size, duration, rate, audio presence, codecs,
+            # channels, sample rate, bit rates and rotation,
+            # so a square-pixel source and the same source
+            # stored anamorphic (SAR 3:4, so every player
+            # displays its 320x180 frame at 4:3, not at the
+            # 16:9 its coded size suggests) read byte-identical
+            # here (measured probe: stream-copy twins differing
+            # only in the aspect metadata, ffprobe SAR/DAR
+            # 1:1/16:9 vs 3:4/4:3, probe dicts byte-identical
+            # with no display_aspect key, SAME_MEDIA=True).
+            # Name the display aspect from _aspect_text, after
+            # the rotation suffix; a square-pixel source (probe
+            # keeps no display aspect for it) keeps the exact
+            # old line instead of inventing one.
+            aspect_text = _aspect_text(info.get('display_aspect'))
+            aspect_suffix = f' · {aspect_text}' if aspect_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

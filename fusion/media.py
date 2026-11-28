@@ -15,7 +15,7 @@ def run(cmd,*,cwd=None):
 
 def probe(source):
     binary=required('ffprobe')
-    data=json.loads(run([binary,'-v','error','-show_entries','stream=index,codec_type,codec_name,width,height,avg_frame_rate,channels,sample_rate,bit_rate:stream_side_data=rotation:format=duration', '-of','json',str(source)]).stdout)
+    data=json.loads(run([binary,'-v','error','-show_entries','stream=index,codec_type,codec_name,width,height,avg_frame_rate,channels,sample_rate,bit_rate,sample_aspect_ratio,display_aspect_ratio:stream_side_data=rotation:format=duration', '-of','json',str(source)]).stdout)
     video=next((s for s in data.get('streams',[]) if s['codec_type']=='video'),None)
     if video is None: raise ValueError('No hay pista de video')
     audio_stream=next((s for s in data.get('streams',[]) if s['codec_type']=='audio'),None)
@@ -27,6 +27,11 @@ def probe(source):
             except (TypeError,ValueError):
                 rotation=0
             break
+    display_aspect=''
+    sar=str(video.get('sample_aspect_ratio') or '')
+    dar=str(video.get('display_aspect_ratio') or '')
+    if sar not in ('','1:1','N/A','0:1') and dar not in ('','N/A'):
+        display_aspect=dar
     return {'duration':float(data.get('format',{}).get('duration') or 0),
             'width':int(video.get('width') or 0),'height':int(video.get('height') or 0),
             'fps':video.get('avg_frame_rate',''),
@@ -37,7 +42,8 @@ def probe(source):
             'audio_channels':int(audio_stream.get('channels') or 0) if audio_stream else 0,
             'audio_sample_rate':int(audio_stream.get('sample_rate') or 0) if audio_stream else 0,
             'audio_bit_rate':int(audio_stream.get('bit_rate') or 0) if audio_stream else 0,
-            'rotation':rotation}
+            'rotation':rotation,
+            'display_aspect':display_aspect}
 
 def silence_ranges(source, minimum=.5, threshold='-34dB'):
     binary=required('ffmpeg')

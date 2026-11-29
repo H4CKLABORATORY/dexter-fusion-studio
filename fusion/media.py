@@ -15,7 +15,7 @@ def run(cmd,*,cwd=None):
 
 def probe(source):
     binary=required('ffprobe')
-    data=json.loads(run([binary,'-v','error','-show_entries','stream=index,codec_type,codec_name,width,height,avg_frame_rate,channels,sample_rate,bit_rate,sample_aspect_ratio,display_aspect_ratio,color_range,color_primaries,color_transfer,color_space,pix_fmt:stream_side_data=rotation:format=duration', '-of','json',str(source)]).stdout)
+    data=json.loads(run([binary,'-v','error','-show_entries','stream=index,codec_type,codec_name,width,height,avg_frame_rate,channels,sample_rate,bit_rate,sample_aspect_ratio,display_aspect_ratio,color_range,color_primaries,color_transfer,color_space,pix_fmt,field_order:stream_side_data=rotation:format=duration', '-of','json',str(source)]).stdout)
     video=next((s for s in data.get('streams',[]) if s['codec_type']=='video'),None)
     if video is None: raise ValueError('No hay pista de video')
     audio_stream=next((s for s in data.get('streams',[]) if s['codec_type']=='audio'),None)
@@ -48,7 +48,8 @@ def probe(source):
             'color_primaries':str(video.get('color_primaries') or ''),
             'color_transfer':str(video.get('color_transfer') or ''),
             'color_space':str(video.get('color_space') or ''),
-            'pix_fmt':str(video.get('pix_fmt') or '')}
+            'pix_fmt':str(video.get('pix_fmt') or ''),
+            'field_order':str(video.get('field_order') or '')}
 
 def silence_ranges(source, minimum=.5, threshold='-34dB'):
     binary=required('ffmpeg')

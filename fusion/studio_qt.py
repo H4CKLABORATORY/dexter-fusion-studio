@@ -390,6 +390,30 @@ def _pix_fmt_text(value):
     return ''
 
 
+def _field_order_text(value):
+    """Display text for a source's field order (scan type).
+
+    media.probe returns 'field_order' as the ffprobe
+    field_order of the video stream ('tb' for a
+    top-field-first interlaced source, 'progressive' for a
+    progressive one, 'unknown' when the file carries no
+    tag); only an interlaced order reads text
+    ('entrelazado'), because progressive is the scan every
+    player assumes by default, and a missing, empty,
+    progressive, unknown or non-string value returns ''
+    so the caller keeps its exact previous text instead
+    of inventing a scan type. The interlaced orders are
+    the four field-coded values ffprobe reports: 'tt'
+    (top coded first, top displayed first), 'tb' (top
+    coded first, bottom displayed first), 'bt' and 'bb'.
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() in ('tt', 'tb', 'bt', 'bb'):
+        return 'entrelazado'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -2114,7 +2138,31 @@ class StudioWindow(QMainWindow):
             # instead of inventing a depth.
             pix_fmt_text = _pix_fmt_text(info.get('pix_fmt'))
             pix_fmt_suffix = f' · {pix_fmt_text}' if pix_fmt_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix + pix_fmt_suffix)
+            # Source field order
+            # (fusion-media-info-field-order-label): probe()
+            # did not ask ffprobe for the video stream's
+            # field order, and this info line named only
+            # the coded size, duration, rate, audio
+            # presence, codecs, channels, sample rate, bit
+            # rates, rotation, display aspect, color range,
+            # colorimetry, color space and pixel format
+            # depth, so a progressive source and the same
+            # content encoded interlaced (broadcast and
+            # archival footage, which a progressive render
+            # mishandles without deinterlacing) read
+            # byte-identical here (measured probe: Matroska
+            # twins of the same content differing only in
+            # the encoded field order, ffprobe field_order
+            # progressive vs tb, probe dicts with no
+            # field_order key at all, SAME_MEDIA=True;
+            # Matroska carries no per-stream bit rate, so
+            # neither line names one). Name an interlaced
+            # scan from _field_order_text, after the pixel
+            # format suffix; a progressive source keeps the
+            # exact old line instead of inventing a scan.
+            field_order_text = _field_order_text(info.get('field_order'))
+            field_order_suffix = f' · {field_order_text}' if field_order_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix + pix_fmt_suffix + field_order_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

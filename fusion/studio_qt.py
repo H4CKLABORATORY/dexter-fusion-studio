@@ -414,6 +414,36 @@ def _field_order_text(value):
     return ''
 
 
+def _pix_fmt_alpha_text(value):
+    """Display text for a source's pixel format alpha plane.
+
+    media.probe returns 'pix_fmt' as the ffprobe pix_fmt of
+    the video stream ('yuva420p' for a source whose coded
+    frames carry an alpha plane, 'yuv420p' for an opaque
+    one); _pix_fmt_text reads only the depth out of that
+    name and discards the alpha component, so only an
+    alpha-carrying format reads text ('con alfa'), because
+    opaque is the transparency every player assumes by
+    default, and a missing, empty, opaque or non-string
+    value returns '' so the caller keeps its exact
+    previous text instead of inventing transparency. The
+    alpha formats are the names whose alpha plane is part
+    of the format name itself: the 'yuva' planar family,
+    the 'ya' gray-plus-alpha family, the 'gbrap' planar
+    family, 'ayuv', and the packed 'rgba' / 'bgra' /
+    'argb' / 'abgr' family in 8 or 16 bits per component.
+    """
+    if not isinstance(value, str):
+        return ''
+    fmt = value.strip().lower()
+    if (fmt.startswith(('yuva', 'gbrap', 'ayuv', 'ya'))
+            or fmt in ('rgba', 'bgra', 'argb', 'abgr',
+                       'rgba64le', 'rgba64be',
+                       'bgra64le', 'bgra64be')):
+        return 'con alfa'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -2162,7 +2192,34 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing a scan.
             field_order_text = _field_order_text(info.get('field_order'))
             field_order_suffix = f' · {field_order_text}' if field_order_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix + pix_fmt_suffix + field_order_suffix)
+            # Source alpha plane
+            # (fusion-media-info-alpha-label): probe()
+            # already kept the video stream's pix_fmt and
+            # this info line named its depth through
+            # _pix_fmt_text, but that helper discards the
+            # alpha component of the format name, and the
+            # line named only the coded size, duration,
+            # rate, audio presence, codecs, channels,
+            # sample rate, bit rates, rotation, display
+            # aspect, color range, colorimetry, color
+            # space, pixel format depth and scan, so an
+            # opaque source and the same content encoded
+            # with an alpha plane (overlays and lower
+            # thirds, which a render must composite
+            # instead of flattening) read byte-identical
+            # here (measured probe: Matroska twins of
+            # the same content differing only in the
+            # coded pixel format, ffprobe pix_fmt yuv420p
+            # vs yuva420p under the same FFV1 codec,
+            # SAME_MEDIA=True; Matroska carries no
+            # per-stream bit rate, so neither line names
+            # one). Name an alpha plane from
+            # _pix_fmt_alpha_text, after the field order
+            # suffix; an opaque source keeps the exact
+            # old line instead of inventing transparency.
+            alpha_text = _pix_fmt_alpha_text(info.get('pix_fmt'))
+            alpha_suffix = f' · {alpha_text}' if alpha_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

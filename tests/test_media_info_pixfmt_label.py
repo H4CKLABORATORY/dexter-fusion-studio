@@ -83,7 +83,8 @@ class MediaInfoPixFmtLabelTests(unittest.TestCase):
         line, info = self._media_line('wide422', 'yuv422p10le')
         self.assertEqual(info['pix_fmt'], 'yuv422p10le')
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · sin audio · h264 · 10 bits')
+                         '◷  320×180 · 2.0s · 24 fps · sin audio · h264 · 10 bits'
+                         ' · 4:2:2')
 
     def test_pixfmt_lines_differ(self):
         self.assertNotEqual(

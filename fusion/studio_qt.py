@@ -296,6 +296,25 @@ def _aspect_text(value):
     return f'aspecto {top}:{bottom}'
 
 
+def _color_range_text(value):
+    """Display text for a source's color range.
+
+    media.probe returns 'color_range' as the ffprobe color_range
+    of the video stream ('pc' for a full-range source, 'tv' for a
+    limited-range one, 'unknown' when the file carries no tag);
+    only a full range reads text ('rango completo'), because
+    limited is the range every player assumes by default, and a
+    missing, empty, unknown or non-string value returns '' so
+    the caller keeps its exact previous text instead of
+    inventing a range.
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() in ('pc', 'jpeg'):
+        return 'rango completo'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -1931,7 +1950,27 @@ class StudioWindow(QMainWindow):
             # old line instead of inventing one.
             aspect_text = _aspect_text(info.get('display_aspect'))
             aspect_suffix = f' · {aspect_text}' if aspect_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix)
+            # Source color range
+            # (fusion-media-info-color-label): probe() did
+            # not ask ffprobe for the video stream's color
+            # range, and this info line named only the coded
+            # size, duration, rate, audio presence, codecs,
+            # channels, sample rate, bit rates, rotation and
+            # display aspect, so an untagged (limited-range)
+            # source and the same source tagged full-range
+            # ('pc', so every player expands its levels to
+            # the full 0-255 span) read byte-identical here
+            # (measured probe: stream-copy twins differing
+            # only in the color range tag, ffprobe color_range
+            # unknown vs pc, probe dicts byte-identical with
+            # no color_range key, SAME_MEDIA=True). Name a
+            # full range from _color_range_text, after the
+            # aspect suffix; a limited or untagged source
+            # keeps the exact old line instead of inventing
+            # a range.
+            color_range_text = _color_range_text(info.get('color_range'))
+            color_range_suffix = f' · {color_range_text}' if color_range_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

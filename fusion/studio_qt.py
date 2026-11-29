@@ -342,6 +342,29 @@ def _colorimetry_text(primaries, transfer):
     return ' '.join(parts)
 
 
+def _color_space_text(value):
+    """Display text for a source's color space (matrix).
+
+    media.probe returns 'color_space' as the ffprobe
+    color_space of the video stream ('bt2020nc' for the
+    non-constant-luminance matrix of a BT.2020 source,
+    'bt2020c' for its constant-luminance variant, 'unknown'
+    when the file carries no tag); only a BT.2020 matrix
+    reads text ('BT.2020 NC', 'BT.2020 C'), because BT.709
+    is the matrix every player assumes by default, and a
+    missing, empty, unknown or non-string value returns ''
+    so the caller keeps its exact previous text instead of
+    inventing a color space.
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'bt2020nc':
+        return 'BT.2020 NC'
+    if value.strip() == 'bt2020c':
+        return 'BT.2020 C'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -2019,7 +2042,30 @@ class StudioWindow(QMainWindow):
             # line instead of inventing a colorimetry.
             colorimetry_text = _colorimetry_text(info.get('color_primaries'), info.get('color_transfer'))
             colorimetry_suffix = f' · {colorimetry_text}' if colorimetry_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix)
+            # Source color space
+            # (fusion-media-info-colorspace-label): probe()
+            # did not ask ffprobe for the video stream's
+            # color space (its matrix coefficients), and
+            # this info line named only the coded size,
+            # duration, rate, audio presence, codecs,
+            # channels, sample rate, bit rates, rotation,
+            # display aspect, color range and colorimetry,
+            # so an untagged (BT.709) source and the same
+            # source tagged with a BT.2020 matrix
+            # ('bt2020nc', the non-constant-luminance
+            # matrix every player uses to decode a BT.2020
+            # source's components) read byte-identical here
+            # (measured probe: stream-copy twins differing
+            # only in the color space tag, ffprobe
+            # color_space unknown vs bt2020nc, probe dicts
+            # with no color_space key at all,
+            # SAME_MEDIA=True). Name a BT.2020 matrix from
+            # _color_space_text, after the colorimetry
+            # suffix; a BT.709 or untagged source keeps the
+            # exact old line instead of inventing a space.
+            color_space_text = _color_space_text(info.get('color_space'))
+            color_space_suffix = f' · {color_space_text}' if color_space_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

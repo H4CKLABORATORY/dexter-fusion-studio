@@ -99,7 +99,7 @@ class MediaInfoColorimetryLabelTests(unittest.TestCase):
         self.assertEqual(info['color_primaries'], 'bt2020')
         self.assertEqual(info['color_transfer'], 'smpte2084')
         self.assertEqual(line,
-                         '◷  320×180 · 2.0s · 24 fps · sin audio · mpeg4 · video 443 kbps · BT.2020 HDR PQ')
+                         '◷  320×180 · 2.0s · 24 fps · sin audio · mpeg4 · video 443 kbps · BT.2020 HDR PQ · BT.2020 NC')
 
     def test_colorimetry_lines_differ(self):
         self.assertNotEqual(

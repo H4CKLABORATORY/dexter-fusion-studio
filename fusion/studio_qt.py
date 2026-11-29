@@ -365,6 +365,31 @@ def _color_space_text(value):
     return ''
 
 
+def _pix_fmt_text(value):
+    """Display text for a source's pixel format bit depth.
+
+    media.probe returns 'pix_fmt' as the ffprobe pix_fmt of
+    the video stream ('yuv420p10le' for a 10-bit source,
+    'yuv420p' for an 8-bit one); only a depth over 8 bits
+    per component reads text ('10 bits', '12 bits',
+    '16 bits'), because 8 bits is the depth every player
+    assumes by default, and a missing, empty, 8-bit or
+    non-string value returns '' so the caller keeps its
+    exact previous text instead of inventing a depth. The
+    depth is read from the format name itself: a 'pNN'
+    planar tag ('yuv420p10le') or an 'NNle' / 'NNbe'
+    packed tag ('gray10le', 'p010le').
+    """
+    if not isinstance(value, str):
+        return ''
+    fmt = value.strip()
+    for depth in (16, 14, 12, 10, 9):
+        if (f'p{depth}' in fmt or f'{depth}le' in fmt
+                or f'{depth}be' in fmt):
+            return f'{depth} bits'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -2065,7 +2090,31 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing a space.
             color_space_text = _color_space_text(info.get('color_space'))
             color_space_suffix = f' · {color_space_text}' if color_space_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix)
+            # Source pixel format
+            # (fusion-media-info-pixfmt-label): probe()
+            # did not ask ffprobe for the video stream's
+            # pixel format, and this info line named only
+            # the coded size, duration, rate, audio
+            # presence, codecs, channels, sample rate, bit
+            # rates, rotation, display aspect, color range,
+            # colorimetry and color space, so an 8-bit
+            # source and the same content at 10 bits per
+            # component ('yuv420p10le', the depth HDR and
+            # high-quality masters are delivered in, which
+            # an 8-bit render truncates) read byte-identical
+            # here (measured probe: Matroska twins of the
+            # same content differing only in the encoded
+            # pixel format, ffprobe pix_fmt yuv420p vs
+            # yuv420p10le, probe dicts with no pix_fmt key
+            # at all, SAME_MEDIA=True; Matroska carries no
+            # per-stream bit rate, so neither line names
+            # one). Name a depth over 8 bits from
+            # _pix_fmt_text, after the color space suffix;
+            # an 8-bit source keeps the exact old line
+            # instead of inventing a depth.
+            pix_fmt_text = _pix_fmt_text(info.get('pix_fmt'))
+            pix_fmt_suffix = f' · {pix_fmt_text}' if pix_fmt_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix + pix_fmt_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

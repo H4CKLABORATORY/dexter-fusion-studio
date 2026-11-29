@@ -315,6 +315,33 @@ def _color_range_text(value):
     return ''
 
 
+def _colorimetry_text(primaries, transfer):
+    """Display text for a source's colorimetry.
+
+    media.probe returns 'color_primaries' and 'color_transfer'
+    as the ffprobe color_primaries / color_transfer of the video
+    stream ('bt2020' primaries for a wide-gamut source,
+    'smpte2084' for a PQ HDR transfer, 'arib-std-b67' for an
+    HLG one, 'unknown' when the file carries no tags); only a
+    wide gamut or an HDR transfer reads text ('BT.2020',
+    'HDR PQ', 'HDR HLG', combined 'BT.2020 HDR PQ'), because
+    BT.709 SDR is what every player assumes by default, and a
+    missing, empty, unknown or non-string value returns '' so
+    the caller keeps its exact previous text instead of
+    inventing a colorimetry.
+    """
+    if not isinstance(primaries, str) or not isinstance(transfer, str):
+        return ''
+    parts = []
+    if primaries.strip() == 'bt2020':
+        parts.append('BT.2020')
+    if transfer.strip() == 'smpte2084':
+        parts.append('HDR PQ')
+    elif transfer.strip() == 'arib-std-b67':
+        parts.append('HDR HLG')
+    return ' '.join(parts)
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -1970,7 +1997,29 @@ class StudioWindow(QMainWindow):
             # a range.
             color_range_text = _color_range_text(info.get('color_range'))
             color_range_suffix = f' · {color_range_text}' if color_range_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix)
+            # Source colorimetry
+            # (fusion-media-info-colorimetry-label): probe()
+            # did not ask ffprobe for the video stream's
+            # color primaries or transfer, and this info line
+            # named only the coded size, duration, rate, audio
+            # presence, codecs, channels, sample rate, bit
+            # rates, rotation, display aspect and color range,
+            # so an untagged (BT.709 SDR) source and the same
+            # source tagged BT.2020 with a PQ transfer (an HDR
+            # source every player tone-maps and expands to the
+            # wide gamut) read byte-identical here (measured
+            # probe: stream-copy twins differing only in the
+            # colorimetry tags, ffprobe primaries/transfer
+            # unknown vs bt2020/smpte2084, probe dicts
+            # with no color_primaries or color_transfer
+            # key at all, SAME_MEDIA=True). Name a
+            # wide gamut or HDR transfer from
+            # _colorimetry_text, after the color range suffix;
+            # a BT.709 or untagged source keeps the exact old
+            # line instead of inventing a colorimetry.
+            colorimetry_text = _colorimetry_text(info.get('color_primaries'), info.get('color_transfer'))
+            colorimetry_suffix = f' · {colorimetry_text}' if colorimetry_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

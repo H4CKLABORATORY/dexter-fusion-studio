@@ -586,6 +586,40 @@ def _pix_fmt_gray_text(value):
     return ''
 
 
+def _pix_fmt_rgb_text(value):
+    """Display text for a source's RGB pixel format.
+
+    media.probe returns 'pix_fmt' as the ffprobe pix_fmt of
+    the video stream ('rgb24' for an RGB source, 'yuv420p'
+    for a YUV one); _pix_fmt_text reads only the depth out
+    of that name, _pix_fmt_alpha_text only its alpha
+    component, the chroma helpers only the subsampling
+    digits of a YUV name and _pix_fmt_gray_text only the
+    gray family, so all of them discard that an RGB format
+    stores its components as red, green and blue samples
+    with no YUV conversion or chroma subsampling at all,
+    and only an RGB format reads text ('RGB'), because
+    YUV is the component model every player assumes by
+    default, and a missing, empty, YUV, gray or non-string
+    value returns '' so the caller keeps its exact
+    previous text instead of inventing a component model.
+    The family is read from the format name itself: the
+    packed 'rgb' / 'bgr' families (rgb24, bgr0, rgb48,
+    rgba and bgra among them, whose alpha plane is still
+    named by _pix_fmt_alpha_text), the planar 'gbr'
+    families (gbrp and gbrap in every depth), the packed
+    'argb' / 'abgr' formats and the 'x2rgb10' family.
+    """
+    if not isinstance(value, str):
+        return ''
+    fmt = value.strip().lower()
+    if (fmt.startswith(('rgb', 'bgr', 'gbr'))
+            or fmt in ('argb', 'abgr')
+            or fmt.startswith('x2rgb10')):
+        return 'RGB'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -2464,7 +2498,31 @@ class StudioWindow(QMainWindow):
             # old line instead of inventing one.
             gray_text = _pix_fmt_gray_text(info.get('pix_fmt'))
             gray_suffix = f' · {gray_text}' if gray_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix)
+            # Source RGB format
+            # (fusion-media-info-rgb-label): probe()
+            # already kept the video stream's pix_fmt and
+            # every helper reads only depth, alpha, chroma
+            # digits or the gray family out of it, so an
+            # RGB source and a YUV one read byte-identical
+            # here (measured probe: Matroska twins of the
+            # same content differing only in the coded
+            # pixel format, with the color range forced
+            # equal on both so the range suffix cannot
+            # tell them apart, ffprobe pix_fmt yuv420p vs
+            # bgr0 -- the pix_fmt FFV1 stores a requested
+            # rgb24 or gbrp in -- under the same FFV1
+            # codec, SAME_MEDIA_RGB=True; a requested
+            # rgb48le stores as gbrp16le and differed only
+            # by its depth suffix, and a requested rgba
+            # stores as bgra and differed only by its
+            # alpha suffix; Matroska carries no per-stream
+            # bit rate, so no line names one). Name an RGB
+            # source from _pix_fmt_rgb_text, after the
+            # gray suffix; any other source keeps the
+            # exact old line instead of inventing one.
+            rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
+            rgb_suffix = f' · {rgb_text}' if rgb_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

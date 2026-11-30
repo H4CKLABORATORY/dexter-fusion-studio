@@ -529,6 +529,34 @@ def _pix_fmt_chroma440_text(value):
     return ''
 
 
+def _pix_fmt_chroma410_text(value):
+    """Display text for a source's 4:1:0 chroma subsampling.
+
+    media.probe returns 'pix_fmt' as the ffprobe pix_fmt of
+    the video stream ('yuv410p' for a 4:1:0 source, 'yuv420p'
+    for a 4:2:0 one); _pix_fmt_chroma_text reads only a
+    subsampling richer than 4:2:0 out of that name and the
+    4:1:1 and 4:4:0 helpers read only their own infix, so
+    all of them discard the 4:1:0 subsampling the middle
+    digits carry (a quarter of the chroma resolution of
+    4:2:0 in each axis), so only a 4:1:0 format reads text
+    ('4:1:0'), because 4:1:0 is not the subsampling every
+    player assumes by default, and a missing, empty, 4:2:0,
+    richer or non-string value returns '' so the caller
+    keeps its exact previous text instead of inventing a
+    subsampling. The subsampling is read from the format
+    name itself: the '410' infix of the 'yuv' planar
+    family (FFmpeg defines no 'yuvj410' or 'yuva410'
+    family).
+    """
+    if not isinstance(value, str):
+        return ''
+    fmt = value.strip().lower()
+    if fmt.startswith('yuv410'):
+        return '4:1:0'
+    return ''
+
+
 def _composition_text(value):
     """Display text for a project's output framing (composition).
 
@@ -2370,7 +2398,24 @@ class StudioWindow(QMainWindow):
             # line instead of inventing a subsampling.
             chroma440_text = _pix_fmt_chroma440_text(info.get('pix_fmt'))
             chroma440_suffix = f' · {chroma440_text}' if chroma440_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix)
+            # Source 4:1:0 chroma subsampling
+            # (fusion-media-info-chroma410-label): probe()
+            # already kept the video stream's pix_fmt and
+            # _pix_fmt_chroma_text names only a subsampling
+            # richer than 4:2:0 from it, so a 4:1:0 source
+            # and a 4:2:0 one read byte-identical here
+            # (measured probe: Matroska twins of the same
+            # content differing only in the coded pixel
+            # format, ffprobe pix_fmt yuv420p vs yuv410p
+            # under the same FFV1 codec, SAME_MEDIA_410=True;
+            # Matroska carries no per-stream bit rate, so
+            # no line names one). Name a 4:1:0 subsampling
+            # from _pix_fmt_chroma410_text, after the
+            # chroma440 suffix; any other source keeps the
+            # exact old line instead of inventing one.
+            chroma410_text = _pix_fmt_chroma410_text(info.get('pix_fmt'))
+            chroma410_suffix = f' · {chroma410_text}' if chroma410_text else ''
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

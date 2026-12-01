@@ -342,6 +342,33 @@ def _colorimetry_text(primaries, transfer):
     return ' '.join(parts)
 
 
+def _color_primaries_p3_text(value):
+    """Display text for a source's P3 color primaries.
+
+    media.probe returns 'color_primaries' as the ffprobe
+    color_primaries of the video stream ('smpte432' for a
+    Display P3 source, 'smpte431' for a DCI-P3 one, 'bt709'
+    for an ordinary HD one); _colorimetry_text reads that
+    tag only for a BT.2020 gamut or an HDR transfer, so it
+    discards the P3 gamut a cinema or phone master carries,
+    and only a P3 tag reads text ('Display P3', 'DCI-P3'),
+    because BT.709 is the gamut every player assumes by
+    default, and a missing, empty, BT.709, BT.2020 or
+    non-string value returns '' so the caller keeps its
+    exact previous text instead of inventing a gamut (a
+    BT.2020 source keeps the text _colorimetry_text
+    already gives it).
+    """
+    if not isinstance(value, str):
+        return ''
+    tag = value.strip()
+    if tag == 'smpte432':
+        return 'Display P3'
+    if tag == 'smpte431':
+        return 'DCI-P3'
+    return ''
+
+
 def _color_space_text(value):
     """Display text for a source's color space (matrix).
 
@@ -2297,6 +2324,30 @@ class StudioWindow(QMainWindow):
             # line instead of inventing a colorimetry.
             colorimetry_text = _colorimetry_text(info.get('color_primaries'), info.get('color_transfer'))
             colorimetry_suffix = f' · {colorimetry_text}' if colorimetry_text else ''
+            # Source P3 primaries
+            # (fusion-media-info-p3-label): probe()
+            # already kept the video stream's color
+            # primaries and _colorimetry_text reads
+            # them only for a BT.2020 gamut or an HDR
+            # transfer, so a BT.709 source and the same
+            # content tagged with P3 primaries (the
+            # gamut cinema masters and phone screens
+            # carry) read byte-identical here (measured
+            # probe: Matroska twins of the same content
+            # differing only in the color primaries
+            # tag, with the range, transfer and matrix
+            # forced equal on both, ffprobe
+            # color_primaries bt709 vs smpte432 and
+            # smpte431 under the same FFV1 codec,
+            # SAME_MEDIA_P3=True and SAME_MEDIA_DCI=True;
+            # Matroska carries no per-stream bit rate,
+            # so no line names one). Name a P3 gamut
+            # from _color_primaries_p3_text, after the
+            # colorimetry suffix; any other source
+            # keeps the exact old line instead of
+            # inventing a gamut.
+            p3_text = _color_primaries_p3_text(info.get('color_primaries'))
+            p3_suffix = f' · {p3_text}' if p3_text else ''
             # Source color space
             # (fusion-media-info-colorspace-label): probe()
             # did not ask ffprobe for the video stream's
@@ -2522,7 +2573,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + color_space_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + p3_suffix + color_space_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

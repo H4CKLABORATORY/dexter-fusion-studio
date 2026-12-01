@@ -342,6 +342,31 @@ def _colorimetry_text(primaries, transfer):
     return ' '.join(parts)
 
 
+def _color_transfer_linear_text(value):
+    """Display text for a source's linear transfer.
+
+    media.probe returns 'color_transfer' as the ffprobe
+    color_transfer of the video stream ('linear' for a
+    linear-light source, 'bt709' for an ordinary HD
+    one); _colorimetry_text reads that tag only for an
+    HDR transfer (PQ/HLG), so it discards the linear
+    transfer compositing/VFX masters and linear
+    color-correction workflows carry, and only a
+    linear tag reads text ('lineal'), because the
+    BT.709 gamma transfer is the one every player
+    assumes by default, and a missing, empty, BT.709,
+    HDR or non-string value returns '' so the caller
+    keeps its exact previous text instead of inventing
+    a transfer (an HDR source keeps the text
+    _colorimetry_text already gives it).
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'linear':
+        return 'lineal'
+    return ''
+
+
 def _color_primaries_p3_text(value):
     """Display text for a source's P3 color primaries.
 
@@ -2373,6 +2398,32 @@ class StudioWindow(QMainWindow):
             # line instead of inventing a colorimetry.
             colorimetry_text = _colorimetry_text(info.get('color_primaries'), info.get('color_transfer'))
             colorimetry_suffix = f' · {colorimetry_text}' if colorimetry_text else ''
+            # Source linear transfer
+            # (fusion-media-info-linear-label): probe()
+            # already kept the video stream's color
+            # transfer and _colorimetry_text reads it
+            # only for an HDR transfer (PQ/HLG), so a
+            # BT.709 source and the same content tagged
+            # with a linear transfer ('linear', the
+            # linear-light transfer compositing/VFX
+            # masters and linear color-correction
+            # workflows carry) read byte-identical here
+            # (measured probe: Matroska twins of the
+            # same content differing only in the color
+            # transfer tag, with the range, primaries
+            # and matrix forced equal on both, ffprobe
+            # color_transfer bt709 vs linear under the
+            # same FFV1 codec, SAME_MEDIA_LINEAR=True;
+            # Matroska carries no per-stream bit rate,
+            # so no line names one). Name a linear
+            # transfer from _color_transfer_linear_text,
+            # after the colorimetry suffix; any other
+            # source keeps the exact old line instead of
+            # inventing a transfer (an HDR source keeps
+            # the HDR text _colorimetry_text already
+            # gives it).
+            linear_text = _color_transfer_linear_text(info.get('color_transfer'))
+            linear_suffix = f' · {linear_text}' if linear_text else ''
             # Source P3 primaries
             # (fusion-media-info-p3-label): probe()
             # already kept the video stream's color
@@ -2668,7 +2719,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + p3_suffix + xyz_suffix + color_space_suffix + ictcp_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + p3_suffix + xyz_suffix + color_space_suffix + ictcp_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

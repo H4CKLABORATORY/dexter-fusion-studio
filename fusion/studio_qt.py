@@ -392,6 +392,30 @@ def _color_space_text(value):
     return ''
 
 
+def _color_space_ictcp_text(value):
+    """Display text for a source's ICtCp color space (matrix).
+
+    media.probe returns 'color_space' as the ffprobe
+    color_space of the video stream ('ictcp' for the
+    constant-intensity matrix of a BT.2100 source, 'bt709'
+    for an ordinary HD one, 'unknown' when the file carries
+    no tag); _color_space_text reads that tag only for a
+    BT.2020 matrix, so it discards the ICtCp matrix a
+    BT.2100 / Dolby Vision master carries, and only an
+    ICtCp tag reads text ('ICtCp'), because BT.709 is the
+    matrix every player assumes by default, and a missing,
+    empty, BT.709, BT.2020 or non-string value returns ''
+    so the caller keeps its exact previous text instead of
+    inventing a color space (a BT.2020 source keeps the
+    text _color_space_text already gives it).
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'ictcp':
+        return 'ICtCp'
+    return ''
+
+
 def _pix_fmt_text(value):
     """Display text for a source's pixel format bit depth.
 
@@ -2371,6 +2395,26 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing a space.
             color_space_text = _color_space_text(info.get('color_space'))
             color_space_suffix = f' · {color_space_text}' if color_space_text else ''
+            # Source ICtCp color space
+            # (fusion-media-info-ictcp-label): probe()
+            # already kept the video stream's color
+            # space and _color_space_text reads it
+            # only for a BT.2020 matrix, so an untagged
+            # source and the same source tagged with
+            # the ICtCp matrix ('ictcp', the
+            # constant-intensity matrix of BT.2100,
+            # the one Dolby Vision masters carry) read
+            # byte-identical here (measured probe:
+            # stream-copy twins differing only in the
+            # color space tag, ffprobe color_space
+            # empty vs ictcp, SAME_MEDIA_ICTCP=True).
+            # Name an ICtCp matrix from
+            # _color_space_ictcp_text, after the color
+            # space suffix; any other source keeps the
+            # exact old line instead of inventing a
+            # color space.
+            ictcp_text = _color_space_ictcp_text(info.get('color_space'))
+            ictcp_suffix = f' · {ictcp_text}' if ictcp_text else ''
             # Source pixel format
             # (fusion-media-info-pixfmt-label): probe()
             # did not ask ffprobe for the video stream's
@@ -2573,7 +2617,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + p3_suffix + color_space_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + p3_suffix + color_space_suffix + ictcp_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

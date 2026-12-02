@@ -553,6 +553,51 @@ def _color_primaries_bt470m_text(value):
     return ''
 
 
+def _color_primaries_smpte240m_text(value):
+    """Display text for a source's SMPTE 240M color primaries.
+
+    media.probe returns 'color_primaries' as the ffprobe
+    color_primaries of the video stream ('smpte240m' for a
+    source with SMPTE 240M primaries, 'bt709' for an
+    ordinary HD one); _colorimetry_text reads that tag
+    only for a BT.2020 gamut or an HDR transfer,
+    _color_primaries_p3_text reads it only for P3,
+    _color_primaries_xyz_text reads it only for XYZ,
+    _color_primaries_film_text reads it only for
+    film, _color_primaries_ntsc_text reads it only
+    for NTSC, _color_primaries_pal_text reads it
+    only for PAL and
+    _color_primaries_bt470m_text reads it only for
+    BT.470 M, so all of them discard the SMPTE 240M
+    primaries (the primaries of the early HDTV
+    standard SMPTE 240M, the 1125-line system modern
+    HD descends from) an early HD master or an
+    archived transfer tagged with that label
+    carries, and only a SMPTE 240M tag reads text
+    ('SMPTE 240M'), because BT.709 is the gamut every
+    player assumes by default, and a missing, empty,
+    BT.709, BT.2020, P3, XYZ, film, NTSC, PAL,
+    BT.470 M or non-string value returns '' so the
+    caller keeps its exact previous text instead of
+    inventing a gamut (a P3 source keeps the text
+    _color_primaries_p3_text already gives it, an XYZ
+    source keeps the text _color_primaries_xyz_text
+    already gives it, a film source keeps the text
+    _color_primaries_film_text already gives it, an
+    NTSC source keeps the text
+    _color_primaries_ntsc_text already gives it, a
+    PAL source keeps the text
+    _color_primaries_pal_text already gives it, and
+    a BT.470 M source keeps the text
+    _color_primaries_bt470m_text already gives it).
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'smpte240m':
+        return 'SMPTE 240M'
+    return ''
+
+
 def _color_space_text(value):
     """Display text for a source's color space (matrix).
 
@@ -2732,6 +2777,45 @@ class StudioWindow(QMainWindow):
             # gamut.
             bt470m_text = _color_primaries_bt470m_text(info.get('color_primaries'))
             bt470m_suffix = f' · {bt470m_text}' if bt470m_text else ''
+            # Source SMPTE 240M primaries
+            # (fusion-media-info-smpte240m-label): probe()
+            # already kept the video stream's color
+            # primaries and _colorimetry_text reads
+            # them only for a BT.2020 gamut or an HDR
+            # transfer, _color_primaries_p3_text reads
+            # them only for P3,
+            # _color_primaries_xyz_text reads them
+            # only for XYZ,
+            # _color_primaries_film_text reads them
+            # only for film,
+            # _color_primaries_ntsc_text reads them
+            # only for NTSC,
+            # _color_primaries_pal_text reads them
+            # only for PAL and
+            # _color_primaries_bt470m_text reads them
+            # only for BT.470 M, so a BT.709 source and
+            # the same content tagged with SMPTE 240M
+            # primaries ('smpte240m', the primaries of
+            # the early HDTV standard SMPTE 240M, the
+            # 1125-line system modern HD descends
+            # from, that early HD masters and archived
+            # transfers tagged with that label carry)
+            # read byte-identical here (measured
+            # probe: Matroska twins of the same content
+            # differing only in the color primaries
+            # tag, with the range, transfer and matrix
+            # forced equal on both, ffprobe
+            # color_primaries bt709 vs smpte240m under
+            # the same FFV1 codec,
+            # SAME_MEDIA_SMPTE240M=True; Matroska carries
+            # no per-stream bit rate, so no line names
+            # one). Name a SMPTE 240M gamut from
+            # _color_primaries_smpte240m_text, after the
+            # BT.470 M suffix; any other source keeps
+            # the exact old line instead of inventing a
+            # gamut.
+            smpte240m_text = _color_primaries_smpte240m_text(info.get('color_primaries'))
+            smpte240m_suffix = f' · {smpte240m_text}' if smpte240m_text else ''
             # Source color space
             # (fusion-media-info-colorspace-label): probe()
             # did not ask ffprobe for the video stream's
@@ -2977,7 +3061,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + color_space_suffix + ictcp_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + color_space_suffix + ictcp_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

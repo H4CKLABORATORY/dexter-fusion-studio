@@ -514,6 +514,45 @@ def _color_primaries_pal_text(value):
     return ''
 
 
+def _color_primaries_bt470m_text(value):
+    """Display text for a source's BT.470 M color primaries.
+
+    media.probe returns 'color_primaries' as the ffprobe
+    color_primaries of the video stream ('bt470m' for a
+    source with BT.470 M primaries, 'bt709' for an
+    ordinary HD one); _colorimetry_text reads that tag
+    only for a BT.2020 gamut or an HDR transfer,
+    _color_primaries_p3_text reads it only for P3,
+    _color_primaries_xyz_text reads it only for XYZ,
+    _color_primaries_film_text reads it only for
+    film, _color_primaries_ntsc_text reads it only
+    for NTSC and _color_primaries_pal_text reads it
+    only for PAL, so all of them discard the BT.470 M
+    primaries (BT.470 System M) an old US analog
+    capture or an archived master tagged with that
+    label carries, and only a BT.470 M tag reads text
+    ('BT.470 M'), because BT.709 is the gamut every
+    player assumes by default, and a missing, empty,
+    BT.709, BT.2020, P3, XYZ, film, NTSC, PAL or
+    non-string value returns '' so the caller keeps
+    its exact previous text instead of inventing a
+    gamut (a P3 source keeps the text
+    _color_primaries_p3_text already gives it, an XYZ
+    source keeps the text _color_primaries_xyz_text
+    already gives it, a film source keeps the text
+    _color_primaries_film_text already gives it, an
+    NTSC source keeps the text
+    _color_primaries_ntsc_text already gives it, and
+    a PAL source keeps the text
+    _color_primaries_pal_text already gives it).
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'bt470m':
+        return 'BT.470 M'
+    return ''
+
+
 def _color_space_text(value):
     """Display text for a source's color space (matrix).
 
@@ -2658,6 +2697,41 @@ class StudioWindow(QMainWindow):
             # gamut.
             pal_text = _color_primaries_pal_text(info.get('color_primaries'))
             pal_suffix = f' · {pal_text}' if pal_text else ''
+            # Source BT.470 M primaries
+            # (fusion-media-info-bt470m-label): probe()
+            # already kept the video stream's color
+            # primaries and _colorimetry_text reads
+            # them only for a BT.2020 gamut or an HDR
+            # transfer, _color_primaries_p3_text reads
+            # them only for P3,
+            # _color_primaries_xyz_text reads them
+            # only for XYZ,
+            # _color_primaries_film_text reads them
+            # only for film,
+            # _color_primaries_ntsc_text reads them
+            # only for NTSC and
+            # _color_primaries_pal_text reads them
+            # only for PAL, so a BT.709 source and
+            # the same content tagged with BT.470 M
+            # primaries ('bt470m', the BT.470 System M
+            # primaries old US analog captures and
+            # archived masters tagged with that label
+            # carry) read byte-identical here (measured
+            # probe: Matroska twins of the same content
+            # differing only in the color primaries
+            # tag, with the range, transfer and matrix
+            # forced equal on both, ffprobe
+            # color_primaries bt709 vs bt470m under
+            # the same FFV1 codec,
+            # SAME_MEDIA_BT470M=True; Matroska carries
+            # no per-stream bit rate, so no line names
+            # one). Name a BT.470 M gamut from
+            # _color_primaries_bt470m_text, after the
+            # PAL suffix; any other source keeps the
+            # exact old line instead of inventing a
+            # gamut.
+            bt470m_text = _color_primaries_bt470m_text(info.get('color_primaries'))
+            bt470m_suffix = f' · {bt470m_text}' if bt470m_text else ''
             # Source color space
             # (fusion-media-info-colorspace-label): probe()
             # did not ask ffprobe for the video stream's
@@ -2903,7 +2977,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + color_space_suffix + ictcp_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + color_space_suffix + ictcp_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

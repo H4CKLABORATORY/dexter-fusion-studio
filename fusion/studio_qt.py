@@ -447,6 +447,38 @@ def _color_primaries_film_text(value):
     return ''
 
 
+def _color_primaries_ntsc_text(value):
+    """Display text for a source's NTSC color primaries.
+
+    media.probe returns 'color_primaries' as the ffprobe
+    color_primaries of the video stream ('smpte170m' for a
+    source with NTSC primaries, 'bt709' for an
+    ordinary HD one); _colorimetry_text reads that tag
+    only for a BT.2020 gamut or an HDR transfer,
+    _color_primaries_p3_text reads it only for P3,
+    _color_primaries_xyz_text reads it only for XYZ
+    and _color_primaries_film_text reads it only for
+    film, so all of them discard the NTSC primaries
+    (SMPTE 170M) an analog SD capture or an NTSC
+    master carries, and only an NTSC tag reads text
+    ('NTSC'), because BT.709 is the gamut every
+    player assumes by default, and a missing, empty,
+    BT.709, BT.2020, P3, XYZ, film or non-string
+    value returns '' so the caller keeps its exact
+    previous text instead of inventing a gamut (a P3
+    source keeps the text _color_primaries_p3_text
+    already gives it, an XYZ source keeps the text
+    _color_primaries_xyz_text already gives it, and
+    a film source keeps the text
+    _color_primaries_film_text already gives it).
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'smpte170m':
+        return 'NTSC'
+    return ''
+
+
 def _color_space_text(value):
     """Display text for a source's color space (matrix).
 
@@ -2529,6 +2561,36 @@ class StudioWindow(QMainWindow):
             # a gamut.
             film_text = _color_primaries_film_text(info.get('color_primaries'))
             film_suffix = f' · {film_text}' if film_text else ''
+            # Source NTSC primaries
+            # (fusion-media-info-ntsc-label): probe()
+            # already kept the video stream's color
+            # primaries and _colorimetry_text reads
+            # them only for a BT.2020 gamut or an HDR
+            # transfer, _color_primaries_p3_text reads
+            # them only for P3,
+            # _color_primaries_xyz_text reads them
+            # only for XYZ and
+            # _color_primaries_film_text reads them
+            # only for film, so a BT.709 source and
+            # the same content tagged with NTSC
+            # primaries ('smpte170m', the SMPTE 170M /
+            # NTSC primaries analog SD captures and
+            # NTSC masters carry) read byte-identical
+            # here (measured probe: Matroska twins of
+            # the same content differing only in the
+            # color primaries tag, with the range,
+            # transfer and matrix forced equal on
+            # both, ffprobe color_primaries bt709 vs
+            # smpte170m under the same FFV1 codec,
+            # SAME_MEDIA_NTSC=True; Matroska carries
+            # no per-stream bit rate, so no line names
+            # one). Name an NTSC gamut from
+            # _color_primaries_ntsc_text, after the
+            # film suffix; any other source keeps the
+            # exact old line instead of inventing a
+            # gamut.
+            ntsc_text = _color_primaries_ntsc_text(info.get('color_primaries'))
+            ntsc_suffix = f' · {ntsc_text}' if ntsc_text else ''
             # Source color space
             # (fusion-media-info-colorspace-label): probe()
             # did not ask ffprobe for the video stream's
@@ -2774,7 +2836,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + p3_suffix + xyz_suffix + film_suffix + color_space_suffix + ictcp_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + color_space_suffix + ictcp_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

@@ -8,7 +8,7 @@
     "url": "https://developers.openai.com/api/docs/guides/compaction.md"
   },
   "prompt_caching": {
-    "sha256": "7bba53af0fa6d75e2b07fec5a9b330e99fa37b8d413c8bd9805596e754923a19",
+    "sha256": "b9345965ace3f82c74dd19793a1dd350df2c1dc9927d03ef7dcf7216fae7312b",
     "url": "https://developers.openai.com/api/docs/guides/prompt-caching.md"
   }
 }

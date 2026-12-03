@@ -1010,6 +1010,60 @@ def _color_space_chroma_derived_c_text(value):
     return ''
 
 
+def _color_space_gbr_text(value):
+    """Display text for a source's GBR color space (matrix).
+
+    media.probe returns 'color_space' as the ffprobe
+    color_space of the video stream ('gbr' for a source
+    whose samples are stored in green-blue-red order
+    under the identity matrix -- the tag ffprobe reports
+    for the 'rgb' color space an encoder is asked for --,
+    'bt709' for an ordinary HD one); _color_space_text
+    reads that tag only for a BT.2020 matrix,
+    _color_space_ictcp_text reads it only for ICtCp,
+    _color_space_ycgco_text reads it only for YCgCo,
+    _color_space_bt601_text reads it only for BT.601,
+    _color_space_smpte240m_text reads it only for
+    SMPTE 240M, _color_space_fcc_text reads it only
+    for FCC, _color_space_bt470bg_text reads it only
+    for BT.470 BG, _color_space_chroma_derived_nc_text
+    reads it only for the chroma-derived NC matrix and
+    _color_space_chroma_derived_c_text reads it only
+    for the chroma-derived C matrix, so all nine discard
+    the GBR matrix (no YUV conversion at all: the coded
+    samples are the RGB components themselves, carried
+    in GBR order), and only a 'gbr' tag reads text
+    ('GBR'), because BT.709 is the matrix every player
+    assumes by default, and a missing, empty, BT.709,
+    BT.2020, ICtCp, YCgCo, BT.601, SMPTE 240M, FCC,
+    BT.470 BG, chroma-derived NC, chroma-derived C or
+    non-string value returns '' so the caller keeps
+    its exact previous text instead of inventing a
+    color space (a BT.2020 source keeps the text
+    _color_space_text already gives it, an ICtCp
+    source keeps the text _color_space_ictcp_text
+    already gives it, a YCgCo source keeps the text
+    _color_space_ycgco_text already gives it, a
+    BT.601 source keeps the text
+    _color_space_bt601_text already gives it, a
+    SMPTE 240M source keeps the text
+    _color_space_smpte240m_text already gives it, an
+    FCC source keeps the text _color_space_fcc_text
+    already gives it, a BT.470 BG source keeps the
+    text _color_space_bt470bg_text already gives it,
+    a chroma-derived NC source keeps the text
+    _color_space_chroma_derived_nc_text already
+    gives it and a chroma-derived C source keeps the
+    text _color_space_chroma_derived_c_text already
+    gives it).
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'gbr':
+        return 'GBR'
+    return ''
+
+
 def _pix_fmt_text(value):
     """Display text for a source's pixel format bit depth.
 
@@ -3609,6 +3663,68 @@ class StudioWindow(QMainWindow):
             # already gives it).
             cs_cd_text = _color_space_chroma_derived_c_text(info.get('color_space'))
             cs_cd_suffix = f' · {cs_cd_text}' if cs_cd_text else ''
+            # Source GBR color space
+            # (fusion-media-info-gbr-matrix-label):
+            # probe() already kept the video stream's
+            # color space and _color_space_text reads
+            # it only for a BT.2020 matrix,
+            # _color_space_ictcp_text reads it only
+            # for ICtCp, _color_space_ycgco_text reads
+            # it only for YCgCo,
+            # _color_space_bt601_text reads it only
+            # for BT.601, _color_space_smpte240m_text
+            # reads it only for SMPTE 240M,
+            # _color_space_fcc_text reads it only for
+            # FCC, _color_space_bt470bg_text reads it
+            # only for BT.470 BG,
+            # _color_space_chroma_derived_nc_text
+            # reads it only for the chroma-derived NC
+            # matrix and
+            # _color_space_chroma_derived_c_text
+            # reads it only for the chroma-derived C
+            # matrix, so a BT.709 source and the same
+            # content tagged with the GBR matrix
+            # ('gbr', the identity matrix ffprobe
+            # reports for the 'rgb' color space: no
+            # YUV conversion at all, the coded samples
+            # are the RGB components themselves in
+            # GBR order) read byte-identical here
+            # (measured probe: Matroska twins of the
+            # same content differing only in the
+            # color space tag, with the range,
+            # primaries and transfer forced equal on
+            # both, ffprobe color_space bt709 vs gbr
+            # under the same FFV1 codec,
+            # SAME_MEDIA_GBR_MATRIX=True; Matroska
+            # carries no per-stream bit rate, so no
+            # line names one). Name a GBR matrix from
+            # _color_space_gbr_text, after the
+            # chroma-derived C matrix suffix; any
+            # other source keeps the exact old line
+            # instead of inventing a color space (a
+            # BT.2020 source keeps the text
+            # _color_space_text already gives it, an
+            # ICtCp source keeps the text
+            # _color_space_ictcp_text already gives
+            # it, a YCgCo source keeps the text
+            # _color_space_ycgco_text already gives
+            # it, a BT.601 source keeps the text
+            # _color_space_bt601_text already gives
+            # it, a SMPTE 240M source keeps the text
+            # _color_space_smpte240m_text already
+            # gives it, an FCC source keeps the text
+            # _color_space_fcc_text already gives it,
+            # a BT.470 BG source keeps the text
+            # _color_space_bt470bg_text already
+            # gives it, a chroma-derived NC source
+            # keeps the text
+            # _color_space_chroma_derived_nc_text
+            # already gives it and a chroma-derived C
+            # source keeps the text
+            # _color_space_chroma_derived_c_text
+            # already gives it).
+            cs_gbr_text = _color_space_gbr_text(info.get('color_space'))
+            cs_gbr_suffix = f' · {cs_gbr_text}' if cs_gbr_text else ''
             # Source pixel format
             # (fusion-media-info-pixfmt-label): probe()
             # did not ask ffprobe for the video stream's
@@ -3811,7 +3927,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + cs_fcc_suffix + cs_bt470bg_suffix + cs_cdn_suffix + cs_cd_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + cs_fcc_suffix + cs_bt470bg_suffix + cs_cdn_suffix + cs_cd_suffix + cs_gbr_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

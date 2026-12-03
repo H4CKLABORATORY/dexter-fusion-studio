@@ -103,21 +103,21 @@ class MediaInfoRgbLabelTests(unittest.TestCase):
         self.assertEqual(info['pix_fmt'], 'bgr0')
         self.assertEqual(line,
                          '◷  320×180 · 2.0s · 24 fps · sin audio · ffv1'
-                         ' · RGB')
+                         ' · GBR · RGB')
 
     def test_rgb48_source_labels_depth_and_rgb(self):
         line, info = self._media_line('rgb48', 'rgb48le')
         self.assertEqual(info['pix_fmt'], 'gbrp16le')
         self.assertEqual(line,
                          '◷  320×180 · 2.0s · 24 fps · sin audio · ffv1'
-                         ' · 16 bits · RGB')
+                         ' · GBR · 16 bits · RGB')
 
     def test_rgba_source_labels_alpha_and_rgb(self):
         line, info = self._media_line('rgba', 'rgba')
         self.assertEqual(info['pix_fmt'], 'bgra')
         self.assertEqual(line,
                          '◷  320×180 · 2.0s · 24 fps · sin audio · ffv1'
-                         ' · con alfa · RGB')
+                         ' · GBR · con alfa · RGB')
 
     def test_rgb_line_differs(self):
         base = self._media_line('plain2', 'yuv420p')[0]

@@ -726,6 +726,35 @@ def _color_space_ictcp_text(value):
     return ''
 
 
+def _color_space_ycgco_text(value):
+    """Display text for a source's YCgCo color space (matrix).
+
+    media.probe returns 'color_space' as the ffprobe
+    color_space of the video stream ('smpte2085' for a
+    source with a YCgCo matrix, 'bt709' for an ordinary
+    HD one); _color_space_text reads that tag only for
+    a BT.2020 matrix and _color_space_ictcp_text reads
+    it only for ICtCp, so both discard the YCgCo matrix
+    (the YCgCo color model of SMPTE ST 2085, the one
+    lossless and high-bit-depth studio masters and
+    screen-content workflows tagged YCgCo carry), and
+    only an 'smpte2085' tag reads text ('YCgCo'),
+    because BT.709 is the matrix every player assumes
+    by default, and a missing, empty, BT.709, BT.2020,
+    ICtCp or non-string value returns '' so the caller
+    keeps its exact previous text instead of inventing
+    a color space (a BT.2020 source keeps the text
+    _color_space_text already gives it and an ICtCp
+    source keeps the text _color_space_ictcp_text
+    already gives it).
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'smpte2085':
+        return 'YCgCo'
+    return ''
+
+
 def _pix_fmt_text(value):
     """Display text for a source's pixel format bit depth.
 
@@ -3013,6 +3042,37 @@ class StudioWindow(QMainWindow):
             # color space.
             ictcp_text = _color_space_ictcp_text(info.get('color_space'))
             ictcp_suffix = f' · {ictcp_text}' if ictcp_text else ''
+            # Source YCgCo color space
+            # (fusion-media-info-ycgco-label): probe()
+            # already kept the video stream's color
+            # space and _color_space_text reads it
+            # only for a BT.2020 matrix and
+            # _color_space_ictcp_text reads it only
+            # for ICtCp, so a BT.709 source and the
+            # same content tagged with the YCgCo
+            # matrix ('smpte2085', the YCgCo color
+            # model of SMPTE ST 2085, the one lossless
+            # and high-bit-depth studio masters and
+            # screen-content workflows tagged YCgCo
+            # carry) read byte-identical here
+            # (measured probe: Matroska twins of the
+            # same content differing only in the color
+            # space tag, with the range, primaries and
+            # transfer forced equal on both, ffprobe
+            # color_space bt709 vs smpte2085 under the
+            # same FFV1 codec, SAME_MEDIA_YCGCO=True;
+            # Matroska carries no per-stream bit rate,
+            # so no line names one). Name a YCgCo matrix
+            # from _color_space_ycgco_text, after the
+            # ICtCp suffix; any other source keeps the
+            # exact old line instead of inventing a
+            # color space (a BT.2020 source keeps the
+            # text _color_space_text already gives it,
+            # and an ICtCp source keeps the text
+            # _color_space_ictcp_text already gives
+            # it).
+            ycgco_text = _color_space_ycgco_text(info.get('color_space'))
+            ycgco_suffix = f' · {ycgco_text}' if ycgco_text else ''
             # Source pixel format
             # (fusion-media-info-pixfmt-label): probe()
             # did not ask ffprobe for the video stream's
@@ -3215,7 +3275,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

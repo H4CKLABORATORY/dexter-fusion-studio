@@ -787,6 +787,45 @@ def _color_space_bt601_text(value):
     return ''
 
 
+def _color_space_smpte240m_text(value):
+    """Display text for a source's SMPTE 240M color space (matrix).
+
+    media.probe returns 'color_space' as the ffprobe
+    color_space of the video stream ('smpte240m' for a
+    source with a SMPTE 240M matrix, 'bt709' for an
+    ordinary HD one); _color_space_text reads that tag
+    only for a BT.2020 matrix, _color_space_ictcp_text
+    reads it only for ICtCp, _color_space_ycgco_text
+    reads it only for YCgCo and
+    _color_space_bt601_text reads it only for BT.601,
+    so all four discard the SMPTE 240M matrix (the
+    matrix coefficients of SMPTE ST 240M, the early
+    HDTV standard, the 1125-line system modern HD
+    descends from, that early HD masters and archived
+    transfers tagged with that label carry), and only
+    a 'smpte240m' tag reads text ('SMPTE 240M'),
+    because BT.709 is the matrix every player assumes
+    by default, and a missing, empty, BT.709, BT.2020,
+    ICtCp, YCgCo, BT.601 or non-string value returns ''
+    so the caller keeps its exact previous text instead
+    of inventing a color space (a BT.2020 source keeps
+    the text _color_space_text already gives it, an
+    ICtCp source keeps the text
+    _color_space_ictcp_text already gives it, a YCgCo
+    source keeps the text _color_space_ycgco_text
+    already gives it and a BT.601 source keeps the
+    text _color_space_bt601_text already gives it).
+    This helper reads the matrix tag only: the SMPTE
+    240M primaries are a separate tag with their own
+    helper (_color_primaries_smpte240m_text).
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'smpte240m':
+        return 'SMPTE 240M'
+    return ''
+
+
 def _pix_fmt_text(value):
     """Display text for a source's pixel format bit depth.
 
@@ -3140,6 +3179,50 @@ class StudioWindow(QMainWindow):
             # gives it).
             bt601_text = _color_space_bt601_text(info.get('color_space'))
             bt601_suffix = f' · {bt601_text}' if bt601_text else ''
+            # Source SMPTE 240M color space
+            # (fusion-media-info-smpte240m-matrix-label):
+            # probe() already kept the video stream's
+            # color space and _color_space_text reads
+            # it only for a BT.2020 matrix,
+            # _color_space_ictcp_text reads it only
+            # for ICtCp, _color_space_ycgco_text reads
+            # it only for YCgCo and
+            # _color_space_bt601_text reads it only
+            # for BT.601, so a BT.709 source and the
+            # same content tagged with the SMPTE 240M
+            # matrix ('smpte240m', the matrix
+            # coefficients of SMPTE ST 240M, the early
+            # HDTV standard, the 1125-line system
+            # modern HD descends from, that early HD
+            # masters and archived transfers tagged
+            # with that label carry) read
+            # byte-identical here (measured probe:
+            # Matroska twins of the same content
+            # differing only in the color space tag,
+            # with the range, primaries and transfer
+            # forced equal on both, ffprobe
+            # color_space bt709 vs smpte240m under
+            # the same FFV1 codec,
+            # SAME_MEDIA_SMPTE240M_MATRIX=True;
+            # Matroska carries no per-stream bit rate,
+            # so no line names one). Name a SMPTE 240M
+            # matrix from
+            # _color_space_smpte240m_text, after the
+            # BT.601 suffix; any other source keeps
+            # the exact old line instead of inventing
+            # a color space (a BT.2020 source keeps
+            # the text _color_space_text already gives
+            # it, an ICtCp source keeps the text
+            # _color_space_ictcp_text already gives
+            # it, a YCgCo source keeps the text
+            # _color_space_ycgco_text already gives
+            # it, and a BT.601 source keeps the text
+            # _color_space_bt601_text already gives
+            # it). The SMPTE 240M primaries are a
+            # separate tag, already named by their
+            # own suffix earlier in this line.
+            cs_smpte240m_text = _color_space_smpte240m_text(info.get('color_space'))
+            cs_smpte240m_suffix = f' · {cs_smpte240m_text}' if cs_smpte240m_text else ''
             # Source pixel format
             # (fusion-media-info-pixfmt-label): probe()
             # did not ask ffprobe for the video stream's
@@ -3342,7 +3425,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

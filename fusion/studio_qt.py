@@ -826,6 +826,47 @@ def _color_space_smpte240m_text(value):
     return ''
 
 
+def _color_space_fcc_text(value):
+    """Display text for a source's FCC color space (matrix).
+
+    media.probe returns 'color_space' as the ffprobe
+    color_space of the video stream ('fcc' for a
+    source with an FCC matrix, 'bt709' for an
+    ordinary HD one); _color_space_text reads that tag
+    only for a BT.2020 matrix, _color_space_ictcp_text
+    reads it only for ICtCp, _color_space_ycgco_text
+    reads it only for YCgCo, _color_space_bt601_text
+    reads it only for BT.601 and
+    _color_space_smpte240m_text reads it only for
+    SMPTE 240M, so all five discard the FCC matrix
+    (the matrix coefficients of the FCC 73.682
+    primaries, the 1953 NTSC broadcast standard of
+    the United States Federal Communications
+    Commission, that early color television masters
+    and archived broadcast transfers tagged with
+    that label carry), and only an 'fcc' tag reads
+    text ('FCC'), because BT.709 is the matrix every
+    player assumes by default, and a missing, empty,
+    BT.709, BT.2020, ICtCp, YCgCo, BT.601, SMPTE 240M
+    or non-string value returns '' so the caller
+    keeps its exact previous text instead of
+    inventing a color space (a BT.2020 source keeps
+    the text _color_space_text already gives it, an
+    ICtCp source keeps the text
+    _color_space_ictcp_text already gives it, a YCgCo
+    source keeps the text _color_space_ycgco_text
+    already gives it, a BT.601 source keeps the
+    text _color_space_bt601_text already gives it
+    and a SMPTE 240M source keeps the text
+    _color_space_smpte240m_text already gives it).
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'fcc':
+        return 'FCC'
+    return ''
+
+
 def _pix_fmt_text(value):
     """Display text for a source's pixel format bit depth.
 
@@ -3223,6 +3264,51 @@ class StudioWindow(QMainWindow):
             # own suffix earlier in this line.
             cs_smpte240m_text = _color_space_smpte240m_text(info.get('color_space'))
             cs_smpte240m_suffix = f' · {cs_smpte240m_text}' if cs_smpte240m_text else ''
+            # Source FCC color space
+            # (fusion-media-info-fcc-matrix-label):
+            # probe() already kept the video stream's
+            # color space and _color_space_text reads
+            # it only for a BT.2020 matrix,
+            # _color_space_ictcp_text reads it only
+            # for ICtCp, _color_space_ycgco_text reads
+            # it only for YCgCo,
+            # _color_space_bt601_text reads it only
+            # for BT.601 and
+            # _color_space_smpte240m_text reads it
+            # only for SMPTE 240M, so a BT.709 source
+            # and the same content tagged with the FCC
+            # matrix ('fcc', the matrix coefficients
+            # of the FCC 73.682 primaries, the 1953
+            # NTSC broadcast standard of the United
+            # States Federal Communications Commission,
+            # that early color television masters and
+            # archived broadcast transfers tagged with
+            # that label carry) read byte-identical
+            # here (measured probe: Matroska twins of
+            # the same content differing only in the
+            # color space tag, with the range,
+            # primaries and transfer forced equal on
+            # both, ffprobe color_space bt709 vs fcc
+            # under the same FFV1 codec,
+            # SAME_MEDIA_FCC_MATRIX=True; Matroska
+            # carries no per-stream bit rate, so no
+            # line names one). Name an FCC matrix from
+            # _color_space_fcc_text, after the SMPTE
+            # 240M matrix suffix; any other source
+            # keeps the exact old line instead of
+            # inventing a color space (a BT.2020 source
+            # keeps the text _color_space_text already
+            # gives it, an ICtCp source keeps the text
+            # _color_space_ictcp_text already gives it,
+            # a YCgCo source keeps the text
+            # _color_space_ycgco_text already gives
+            # it, a BT.601 source keeps the text
+            # _color_space_bt601_text already gives it
+            # and a SMPTE 240M source keeps the text
+            # _color_space_smpte240m_text already
+            # gives it).
+            cs_fcc_text = _color_space_fcc_text(info.get('color_space'))
+            cs_fcc_suffix = f' · {cs_fcc_text}' if cs_fcc_text else ''
             # Source pixel format
             # (fusion-media-info-pixfmt-label): probe()
             # did not ask ffprobe for the video stream's
@@ -3425,7 +3511,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + cs_fcc_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

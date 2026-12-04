@@ -908,6 +908,88 @@ def _color_transfer_smpte240m_text(value):
     return ''
 
 
+def _color_transfer_bt1361e_text(value):
+    """Display text for a source's BT.1361 E transfer.
+
+    media.probe returns 'color_transfer' as the ffprobe
+    color_transfer of the video stream ('bt1361e'
+    for a source with a BT.1361 extended transfer,
+    'bt709' for an ordinary HD one); _colorimetry_text
+    reads that tag only for a wide gamut or an HDR
+    transfer (PQ/HLG), _color_transfer_linear_text
+    reads it only for a linear one,
+    _color_transfer_srgb_text reads it only for an
+    sRGB one, _color_transfer_log_text reads it only
+    for a logarithmic one ('log100'),
+    _color_transfer_logsqrt_text reads it only for a
+    log-sqrt one ('log316'),
+    _color_transfer_xvycc_text reads it only for an
+    xvYCC one ('iec61966-2-4'),
+    _color_transfer_bt2020_10_text reads it only for
+    a BT.2020 10-bit one ('bt2020-10'),
+    _color_transfer_bt2020_12_text reads it only for
+    a BT.2020 12-bit one ('bt2020-12'),
+    _color_transfer_bt470m_text reads it only for a
+    BT.470 M one ('bt470m'),
+    _color_transfer_bt470bg_text reads it only for a
+    BT.470 BG one ('bt470bg'),
+    _color_transfer_smpte170m_text reads it only for
+    an SMPTE 170M one ('smpte170m') and
+    _color_transfer_smpte240m_text reads it only for
+    an SMPTE 240M one ('smpte240m'), so all twelve
+    discard the
+    BT.1361 E transfer (the extended colour gamut
+    transfer characteristic of ITU-R BT.1361;
+    ffprobe names its enum 12
+    'bt1361e', the canonical name this helper keys
+    on, and ffmpeg accepts the same name on input),
+    and only a 'bt1361e' tag reads text
+    ('BT.1361 E'), because the BT.709 gamma transfer
+    is the one every player assumes by default, and a
+    missing, empty, BT.709, HDR, linear, sRGB
+    ('iec61966-2-1', a different tag), logarithmic,
+    log-sqrt, xvYCC, BT.2020 10-bit ('bt2020-10', a
+    different tag), BT.2020 12-bit ('bt2020-12', a
+    different tag), BT.470 M ('bt470m', a different
+    tag), BT.470 BG ('bt470bg', a different
+    tag), SMPTE 170M ('smpte170m', a different tag)
+    or SMPTE 240M ('smpte240m', a different tag)
+    value or a non-string value returns '' so the
+    caller keeps its exact previous text instead of
+    inventing a transfer (an HDR source keeps the
+    text _colorimetry_text already gives it, a linear
+    source keeps the text
+    _color_transfer_linear_text already gives it, an
+    sRGB source keeps the text
+    _color_transfer_srgb_text already gives it, a
+    logarithmic source keeps the text
+    _color_transfer_log_text already gives it, a
+    log-sqrt source keeps the text
+    _color_transfer_logsqrt_text already gives it,
+    an xvYCC source keeps the text
+    _color_transfer_xvycc_text already gives it, a
+    BT.2020 10-bit source keeps the text
+    _color_transfer_bt2020_10_text already gives it,
+    a BT.2020 12-bit source keeps the text
+    _color_transfer_bt2020_12_text already gives it,
+    a BT.470 M source keeps the text
+    _color_transfer_bt470m_text already gives it, a
+    BT.470 BG source keeps the text
+    _color_transfer_bt470bg_text already gives it,
+    an SMPTE 170M source keeps the text
+    _color_transfer_smpte170m_text already gives it
+    and an SMPTE 240M source keeps the text
+    _color_transfer_smpte240m_text already gives it).
+    This is the transfer tag, not the primaries or
+    the matrix.
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'bt1361e':
+        return 'BT.1361 E'
+    return ''
+
+
 def _color_primaries_p3_text(value):
     """Display text for a source's P3 color primaries.
 
@@ -4110,6 +4192,38 @@ class StudioWindow(QMainWindow):
             # unique in the file.
             smpte240m_transfer_text = _color_transfer_smpte240m_text(info.get('color_transfer'))
             smpte240m_transfer_suffix = f' · {smpte240m_transfer_text}' if smpte240m_transfer_text else ''
+            # Source BT.1361 E transfer
+            # (fusion-media-info-bt1361e-transfer-label):
+            # probe() already kept the video stream's
+            # color transfer and the twelve earlier
+            # transfer helpers read it only for their
+            # own tags, so a BT.709 source and the same
+            # content tagged with a BT.1361 extended
+            # transfer ('bt1361e', the extended colour
+            # gamut transfer characteristic of ITU-R
+            # BT.1361; ffmpeg accepts the name on input
+            # and ffprobe returns the canonical enum-12
+            # name 'bt1361e') read byte-identical here
+            # (measured probe: Matroska twins of the
+            # same content differing only in the color
+            # transfer tag, with the range, primaries
+            # and matrix forced equal on both, ffprobe
+            # color_transfer bt709 vs bt1361e under the
+            # same FFV1 codec,
+            # SAME_MEDIA_BT1361E_TRANSFER=True;
+            # Matroska carries no per-stream bit rate,
+            # so no line names one). Name a BT.1361 E
+            # transfer from
+            # _color_transfer_bt1361e_text, after the
+            # SMPTE 240M transfer suffix; any other
+            # source keeps the exact old line instead
+            # of inventing a transfer. The suffix
+            # variables are named
+            # bt1361e_transfer_text /
+            # bt1361e_transfer_suffix to stay unique
+            # in the file.
+            bt1361e_transfer_text = _color_transfer_bt1361e_text(info.get('color_transfer'))
+            bt1361e_transfer_suffix = f' · {bt1361e_transfer_text}' if bt1361e_transfer_text else ''
             # Source P3 primaries
             # (fusion-media-info-p3-label): probe()
             # already kept the video stream's color
@@ -4983,7 +5097,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + log_suffix + logsqrt_suffix + xvycc_suffix + bt202010_suffix + bt202012_suffix + bt470m_transfer_suffix + bt470bg_transfer_suffix + smpte170m_transfer_suffix + smpte240m_transfer_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + cs_fcc_suffix + cs_bt470bg_suffix + cs_cdn_suffix + cs_cd_suffix + cs_gbr_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + log_suffix + logsqrt_suffix + xvycc_suffix + bt202010_suffix + bt202012_suffix + bt470m_transfer_suffix + bt470bg_transfer_suffix + smpte170m_transfer_suffix + smpte240m_transfer_suffix + bt1361e_transfer_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + cs_fcc_suffix + cs_bt470bg_suffix + cs_cdn_suffix + cs_cd_suffix + cs_gbr_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

@@ -563,6 +563,60 @@ def _color_transfer_bt2020_10_text(value):
     return ''
 
 
+def _color_transfer_bt2020_12_text(value):
+    """Display text for a source's BT.2020 12-bit transfer.
+
+    media.probe returns 'color_transfer' as the ffprobe
+    color_transfer of the video stream ('bt2020-12'
+    for a source with a BT.2020 12-bit transfer,
+    'bt709' for an ordinary HD one); _colorimetry_text
+    reads that tag only for a wide gamut or an HDR
+    transfer (PQ/HLG), _color_transfer_linear_text
+    reads it only for a linear one,
+    _color_transfer_srgb_text reads it only for an
+    sRGB one, _color_transfer_log_text reads it only
+    for a logarithmic one ('log100'),
+    _color_transfer_logsqrt_text reads it only for a
+    log-sqrt one ('log316'),
+    _color_transfer_xvycc_text reads it only for an
+    xvYCC one ('iec61966-2-4') and
+    _color_transfer_bt2020_10_text reads it only for
+    a BT.2020 10-bit one ('bt2020-10'), so all seven
+    discard the BT.2020 12-bit transfer (the transfer
+    function ITU-R BT.2020 defines for 12-bit
+    sources, which 12-bit SDR BT.2020 masters
+    carry), and only a 'bt2020-12' tag reads text
+    ('BT.2020 12 bits'), because the BT.709 gamma
+    transfer is the one every player assumes by
+    default, and a missing, empty, BT.709, HDR,
+    linear, sRGB ('iec61966-2-1', a different tag),
+    logarithmic, log-sqrt, xvYCC or BT.2020 10-bit
+    ('bt2020-10', a different tag) value or a
+    non-string value returns '' so the caller keeps
+    its exact previous text instead of inventing a
+    transfer (an HDR source keeps the text
+    _colorimetry_text already gives it, a linear
+    source keeps the text
+    _color_transfer_linear_text already gives it, an
+    sRGB source keeps the text
+    _color_transfer_srgb_text already gives it, a
+    logarithmic source keeps the text
+    _color_transfer_log_text already gives it, a
+    log-sqrt source keeps the text
+    _color_transfer_logsqrt_text already gives it,
+    an xvYCC source keeps the text
+    _color_transfer_xvycc_text already gives it and
+    a BT.2020 10-bit source keeps the text
+    _color_transfer_bt2020_10_text already gives
+    it).
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'bt2020-12':
+        return 'BT.2020 12 bits'
+    return ''
+
+
 def _color_primaries_p3_text(value):
     """Display text for a source's P3 color primaries.
 
@@ -3398,6 +3452,64 @@ class StudioWindow(QMainWindow):
             # gives it).
             bt202010_text = _color_transfer_bt2020_10_text(info.get('color_transfer'))
             bt202010_suffix = f' · {bt202010_text}' if bt202010_text else ''
+            # Source BT.2020 12-bit transfer
+            # (fusion-media-info-bt2020-12-transfer-label):
+            # probe() already kept the video stream's
+            # color transfer and _colorimetry_text
+            # reads it only for a wide gamut or an HDR
+            # transfer (PQ/HLG),
+            # _color_transfer_linear_text reads it
+            # only for a linear one,
+            # _color_transfer_srgb_text reads it only
+            # for an sRGB one,
+            # _color_transfer_log_text reads it only
+            # for a logarithmic one ('log100'),
+            # _color_transfer_logsqrt_text reads it
+            # only for a log-sqrt one ('log316'),
+            # _color_transfer_xvycc_text reads it
+            # only for an xvYCC one
+            # ('iec61966-2-4') and
+            # _color_transfer_bt2020_10_text reads
+            # it only for a BT.2020 10-bit one
+            # ('bt2020-10'), so a BT.709 source and
+            # the same content tagged with a BT.2020
+            # 12-bit transfer ('bt2020-12', the
+            # transfer function ITU-R BT.2020 defines
+            # for 12-bit sources, which 12-bit SDR
+            # BT.2020 masters carry) read
+            # byte-identical here (measured probe:
+            # Matroska twins of the same content
+            # differing only in the color transfer
+            # tag, with the range, primaries and
+            # matrix forced equal on both, ffprobe
+            # color_transfer bt709 vs bt2020-12 under
+            # the same FFV1 codec,
+            # SAME_MEDIA_BT2020_12_TRANSFER=True;
+            # Matroska carries no per-stream bit rate,
+            # so no line names one). Name a BT.2020
+            # 12-bit transfer from
+            # _color_transfer_bt2020_12_text, after
+            # the BT.2020 10-bit suffix; any other
+            # source keeps the exact old line instead
+            # of inventing a transfer (an HDR source
+            # keeps the HDR text _colorimetry_text
+            # already gives it, a linear source keeps
+            # the text _color_transfer_linear_text
+            # already gives it, an sRGB source keeps
+            # the text _color_transfer_srgb_text
+            # already gives it, a logarithmic source
+            # keeps the text _color_transfer_log_text
+            # already gives it, a log-sqrt source
+            # keeps the text
+            # _color_transfer_logsqrt_text already
+            # gives it, an xvYCC source keeps the
+            # text _color_transfer_xvycc_text already
+            # gives it and a BT.2020 10-bit source
+            # keeps the text
+            # _color_transfer_bt2020_10_text already
+            # gives it).
+            bt202012_text = _color_transfer_bt2020_12_text(info.get('color_transfer'))
+            bt202012_suffix = f' · {bt202012_text}' if bt202012_text else ''
             # Source P3 primaries
             # (fusion-media-info-p3-label): probe()
             # already kept the video stream's color
@@ -4271,7 +4383,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + log_suffix + logsqrt_suffix + xvycc_suffix + bt202010_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + cs_fcc_suffix + cs_bt470bg_suffix + cs_cdn_suffix + cs_cd_suffix + cs_gbr_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + log_suffix + logsqrt_suffix + xvycc_suffix + bt202010_suffix + bt202012_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + cs_fcc_suffix + cs_bt470bg_suffix + cs_cdn_suffix + cs_cd_suffix + cs_gbr_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

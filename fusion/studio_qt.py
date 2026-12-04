@@ -1746,6 +1746,40 @@ def _field_order_text(value):
     return ''
 
 
+def _field_order_bottom_text(value):
+    """Display text for a source's bottom-field-first scan.
+
+    media.probe returns 'field_order' as the ffprobe
+    field_order of the video stream ('bt' for a
+    top-coded-first / bottom-displayed-first source,
+    'tb' for a top-field-first one, 'progressive' for
+    a progressive one); _field_order_text reads that
+    tag only for an interlaced scan and names every
+    interlaced order the same ('entrelazado'), so it
+    discards which field is displayed first, and only
+    a bottom-field-first order reads text
+    ('campo inferior primero'), because field
+    dominance decides how a deinterlacer must weave
+    the fields (the wrong dominance swaps the fields
+    and the motion judders), top-field-first is the
+    dominance broadcast interlaced footage normally
+    carries, and a missing, empty, progressive,
+    unknown, top-first or non-string value returns ''
+    so the caller keeps its exact previous text
+    instead of inventing a dominance. The
+    bottom-displayed-first orders are the two
+    field-coded values ffprobe reports for it: 'bt'
+    (top coded first, bottom displayed first) and
+    'bb' (bottom coded first, bottom displayed
+    first).
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() in ('bt', 'bb'):
+        return 'campo inferior primero'
+    return ''
+
+
 def _pix_fmt_alpha_text(value):
     """Display text for a source's pixel format alpha plane.
 
@@ -5017,6 +5051,32 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing a scan.
             field_order_text = _field_order_text(info.get('field_order'))
             field_order_suffix = f' · {field_order_text}' if field_order_text else ''
+            # Source bottom-field-first dominance
+            # (fusion-media-info-bottom-field-label):
+            # probe() already kept the video stream's
+            # field order and _field_order_text names
+            # every interlaced order the same
+            # ('entrelazado'), so a top-field-first
+            # source and the same content encoded
+            # bottom-field-first (field dominance
+            # decides how a deinterlacer must weave
+            # the fields; the wrong dominance swaps
+            # them and the motion judders) read
+            # byte-identical here (measured probe:
+            # Matroska twins of the same content
+            # differing only in the encoded field
+            # order, ffprobe field_order tb vs bt
+            # under the same libx264 codec,
+            # SAME_MEDIA_BOTTOM_FIELD=True; Matroska
+            # carries no per-stream bit rate, so
+            # neither line names one). Name a
+            # bottom-field-first dominance from
+            # _field_order_bottom_text, after the
+            # field order suffix; a top-first or
+            # progressive source keeps the exact old
+            # line instead of inventing a dominance.
+            bottom_field_text = _field_order_bottom_text(info.get('field_order'))
+            bottom_field_suffix = f' · {bottom_field_text}' if bottom_field_text else ''
             # Source alpha plane
             # (fusion-media-info-alpha-label): probe()
             # already kept the video stream's pix_fmt and
@@ -5171,7 +5231,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + log_suffix + logsqrt_suffix + xvycc_suffix + bt202010_suffix + bt202012_suffix + bt470m_transfer_suffix + bt470bg_transfer_suffix + smpte170m_transfer_suffix + smpte240m_transfer_suffix + bt1361e_transfer_suffix + smpte428_transfer_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + cs_fcc_suffix + cs_bt470bg_suffix + cs_cdn_suffix + cs_cd_suffix + cs_gbr_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + log_suffix + logsqrt_suffix + xvycc_suffix + bt202010_suffix + bt202012_suffix + bt470m_transfer_suffix + bt470bg_transfer_suffix + smpte170m_transfer_suffix + smpte240m_transfer_suffix + bt1361e_transfer_suffix + smpte428_transfer_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + cs_fcc_suffix + cs_bt470bg_suffix + cs_cdn_suffix + cs_cd_suffix + cs_gbr_suffix + pix_fmt_suffix + field_order_suffix + bottom_field_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

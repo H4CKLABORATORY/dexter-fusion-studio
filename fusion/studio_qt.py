@@ -990,6 +990,45 @@ def _color_transfer_bt1361e_text(value):
     return ''
 
 
+def _color_transfer_smpte428_text(value):
+    """Display text for a source's SMPTE 428-1 transfer.
+
+    media.probe returns 'color_transfer' as the ffprobe
+    color_transfer of the video stream ('smpte428'
+    for a source with an SMPTE ST 428-1 transfer,
+    'bt709' for an ordinary HD one); the thirteen
+    earlier transfer helpers read that tag only for
+    their own transfers (wide gamut / HDR, linear,
+    sRGB, log100, log316, xvYCC, BT.2020 10-bit,
+    BT.2020 12-bit, BT.470 M, BT.470 BG, SMPTE 170M,
+    SMPTE 240M and BT.1361 E), so all thirteen discard
+    the SMPTE 428-1 transfer (the transfer
+    characteristic of SMPTE ST 428-1, the X'Y'Z'
+    encoding digital cinema masters (DCDM) carry;
+    ffprobe names its enum 17
+    'smpte428', the canonical name this helper keys
+    on, and ffmpeg accepts the same name on input),
+    and only an 'smpte428' tag reads text
+    ('SMPTE 428-1'), because the BT.709 gamma transfer
+    is the one every player assumes by default, and a
+    missing, empty, BT.709, HDR, linear, sRGB,
+    logarithmic, log-sqrt, xvYCC, BT.2020, BT.470,
+    SMPTE 170M, SMPTE 240M or BT.1361 E value or a
+    non-string value returns '' so the caller keeps
+    its exact previous text instead of inventing a
+    transfer (each other source keeps the text its
+    own helper already gives it). This is the
+    transfer tag, not the primaries: the same
+    'smpte428' string in color_primaries is the XYZ
+    primaries tag _color_primaries_xyz_text reads.
+    """
+    if not isinstance(value, str):
+        return ''
+    if value.strip() == 'smpte428':
+        return 'SMPTE 428-1'
+    return ''
+
+
 def _color_primaries_p3_text(value):
     """Display text for a source's P3 color primaries.
 
@@ -4224,6 +4263,41 @@ class StudioWindow(QMainWindow):
             # in the file.
             bt1361e_transfer_text = _color_transfer_bt1361e_text(info.get('color_transfer'))
             bt1361e_transfer_suffix = f' · {bt1361e_transfer_text}' if bt1361e_transfer_text else ''
+            # Source SMPTE 428-1 transfer
+            # (fusion-media-info-smpte428-transfer-label):
+            # probe() already kept the video stream's
+            # color transfer and the thirteen earlier
+            # transfer helpers read it only for their
+            # own tags, so a BT.709 source and the same
+            # content tagged with an SMPTE ST 428-1
+            # transfer ('smpte428', the X'Y'Z' encoding
+            # of SMPTE ST 428-1 that digital cinema
+            # masters (DCDM) carry; ffmpeg accepts the
+            # name on input and ffprobe returns the
+            # canonical enum-17 name 'smpte428') read
+            # byte-identical here (measured probe:
+            # Matroska twins of the same content
+            # differing only in the color transfer
+            # tag, with the range, primaries and matrix
+            # forced equal on both, ffprobe
+            # color_transfer bt709 vs smpte428 under
+            # the same FFV1 codec,
+            # SAME_MEDIA_SMPTE428_TRANSFER=True;
+            # Matroska carries no per-stream bit rate,
+            # so no line names one). Name an SMPTE
+            # 428-1 transfer from
+            # _color_transfer_smpte428_text, after the
+            # BT.1361 E transfer suffix; any other
+            # source keeps the exact old line instead
+            # of inventing a transfer. The suffix
+            # variables are named
+            # smpte428_transfer_text /
+            # smpte428_transfer_suffix to stay unique
+            # in the file (the primaries helper reads
+            # the same tag string in color_primaries
+            # under other names).
+            smpte428_transfer_text = _color_transfer_smpte428_text(info.get('color_transfer'))
+            smpte428_transfer_suffix = f' · {smpte428_transfer_text}' if smpte428_transfer_text else ''
             # Source P3 primaries
             # (fusion-media-info-p3-label): probe()
             # already kept the video stream's color
@@ -5097,7 +5171,7 @@ class StudioWindow(QMainWindow):
             # exact old line instead of inventing one.
             rgb_text = _pix_fmt_rgb_text(info.get('pix_fmt'))
             rgb_suffix = f' · {rgb_text}' if rgb_text else ''
-            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + log_suffix + logsqrt_suffix + xvycc_suffix + bt202010_suffix + bt202012_suffix + bt470m_transfer_suffix + bt470bg_transfer_suffix + smpte170m_transfer_suffix + smpte240m_transfer_suffix + bt1361e_transfer_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + cs_fcc_suffix + cs_bt470bg_suffix + cs_cdn_suffix + cs_cd_suffix + cs_gbr_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
+            self.media_list.addItem(f"◷  {info['width']}×{info['height']} · {info['duration']:.1f}s" + fps_suffix + audio_suffix + codec_suffix + audio_codec_suffix + audio_channels_suffix + audio_sample_rate_suffix + audio_bit_rate_suffix + video_bit_rate_suffix + rotation_suffix + aspect_suffix + color_range_suffix + colorimetry_suffix + linear_suffix + srgb_suffix + log_suffix + logsqrt_suffix + xvycc_suffix + bt202010_suffix + bt202012_suffix + bt470m_transfer_suffix + bt470bg_transfer_suffix + smpte170m_transfer_suffix + smpte240m_transfer_suffix + bt1361e_transfer_suffix + smpte428_transfer_suffix + p3_suffix + xyz_suffix + film_suffix + ntsc_suffix + pal_suffix + bt470m_suffix + smpte240m_suffix + ebu3213_suffix + color_space_suffix + ictcp_suffix + ycgco_suffix + bt601_suffix + cs_smpte240m_suffix + cs_fcc_suffix + cs_bt470bg_suffix + cs_cdn_suffix + cs_cd_suffix + cs_gbr_suffix + pix_fmt_suffix + field_order_suffix + alpha_suffix + chroma_suffix + chroma411_suffix + chroma440_suffix + chroma410_suffix + gray_suffix + rgb_suffix)
             self.timeline.set_document(self.document)
             self.setWindowTitle(f'DEXTER FUSION STUDIO  —  {self.document.project.get("name","Proyecto")}')
             self._refresh()

@@ -63,6 +63,13 @@ class StudioDocument:
                        self.project.get('effects', 'clean'), 1.0, 'Grabación original')
         ]
         self.caption_style = saved.get('caption_style', 'classic') if saved else 'classic'
+        # Transition of the saved timeline
+        # (fusion-qt-save-cut-style-preservation): phase2 can
+        # generate 'fade'/'crossfade' timelines; the Qt model must
+        # carry both fields through save() instead of resetting
+        # them to 'hard'/0.25 and silently dropping the transition.
+        self.cut_style = saved.get('cut_style', 'hard') if saved else 'hard'
+        self.transition_seconds = float(saved.get('transition_seconds', 0.25)) if saved else 0.25
         self.layers = deepcopy(saved.get('layers', {'images': [], 'audio': []})) if saved else {'images': [], 'audio': []}
         self._undo = []
         self._redo = []
@@ -75,6 +82,13 @@ class StudioDocument:
     def validate(self):
         if not 1 <= len(self.clips) <= 100:
             raise ValueError('El proyecto admite entre 1 y 100 segmentos.')
+        # Same gate phase2.validate_timeline applies to the file
+        # this document writes: an unknown style or an out-of-range
+        # transition is rejected at open, never carried silently.
+        if self.cut_style not in ('hard', 'fade', 'crossfade'):
+            raise ValueError('Transición inválida.')
+        if not 0.05 <= float(self.transition_seconds) <= 1.5:
+            raise ValueError('Transición fuera de rango.')
         total = self.media_info['duration'] + 0.05
         for clip in self.clips:
             if not 0 <= clip.start < clip.end <= total:
@@ -102,19 +116,60 @@ class StudioDocument:
         self._undo = self._undo[-40:]
         self._redo.clear()
 
-    def add_image(self, source, *, start=0, end=None, width=.24, x=.5, y=.8, opacity=1):
+    def add_image(self, source, *, start=0, end=None, width=.24, x=.5, y=.8, opacity=1,
+                  fade_in=0, fade_out=0,
+                  fade_in_curve='linear', fade_out_curve='linear',
+                  rotation=0, flip='none', flip_envelope=None,
+                  rotation_envelope=None,
+                  rotation_envelope_curve='linear',
+                  size_envelope=None,
+                  size_envelope_curve='linear',
+                  opacity_envelope=None, opacity_envelope_curve='linear',
+                  position_envelope=None,
+                  position_envelope_curve='linear'):
         if end is None:
             end = self.output_duration
         entry = {'path': str(source), 'start': start, 'end': end,
-                 'width': width, 'x': x, 'y': y, 'opacity': opacity}
+                 'width': width, 'x': x, 'y': y, 'opacity': opacity,
+                 'rotation': rotation, 'flip': flip,
+                 'fade_in': fade_in, 'fade_out': fade_out,
+                 'fade_in_curve': fade_in_curve,
+                 'fade_out_curve': fade_out_curve,
+                 'opacity_envelope_curve': opacity_envelope_curve,
+                 'rotation_envelope_curve': rotation_envelope_curve,
+                 'size_envelope_curve': size_envelope_curve,
+                 'position_envelope_curve': position_envelope_curve}
+        if opacity_envelope is not None:
+            entry['opacity_envelope'] = opacity_envelope
+        if position_envelope is not None:
+            entry['position_envelope'] = position_envelope
+        if flip_envelope is not None:
+            entry['flip_envelope'] = flip_envelope
+        if rotation_envelope is not None:
+            entry['rotation_envelope'] = rotation_envelope
+        if size_envelope is not None:
+            entry['size_envelope'] = size_envelope
         self.change(lambda: self.layers['images'].append(entry))
 
-    def add_audio(self, source, *, start=0, source_start=0, duration=None, gain=.35):
+    def add_audio(self, source, *, start=0, source_start=0, duration=None, gain=.35,
+                  gain_envelope=None, gain_envelope_curve='linear',
+                  fade_in=0, fade_out=0,
+                  fade_in_curve='linear', fade_out_curve='linear', pan=0,
+                  pan_envelope=None, pan_envelope_curve='linear'):
         if duration is None:
             duration = min(self.output_duration-float(start),
                            audio_length(str(source))-float(source_start))
         entry = {'path': str(source), 'start': start, 'source_start': source_start,
-                 'duration': duration, 'gain': gain}
+                 'duration': duration, 'gain': gain,
+                 'fade_in': fade_in, 'fade_out': fade_out,
+                 'fade_in_curve': fade_in_curve,
+                 'fade_out_curve': fade_out_curve,
+                 'gain_envelope_curve': gain_envelope_curve, 'pan': pan,
+                 'pan_envelope_curve': pan_envelope_curve}
+        if gain_envelope is not None:
+            entry['gain_envelope'] = gain_envelope
+        if pan_envelope is not None:
+            entry['pan_envelope'] = pan_envelope
         self.change(lambda: self.layers['audio'].append(entry))
 
     def remove_layer(self, kind, index):
@@ -168,6 +223,30 @@ class StudioDocument:
                 clip.zoom = float(zoom)
         self.change(act)
 
+    def set_transition(self, *, cut_style=None, transition_seconds=None):
+        # Transition choice (fusion-qt-transition-controls): the
+        # previous piece made save() preserve cut_style /
+        # transition_seconds, but they could only arrive from
+        # phase2 or a hand-edited file -- the Qt editor had no way
+        # to CHOOSE them. Assignment is direct, like caption_style
+        # (the undo snapshot holds clips and layers), and every
+        # gate is checked BEFORE assigning, so a rejected choice
+        # leaves the previous transition untouched.
+        style = self.cut_style if cut_style is None else cut_style
+        seconds = (self.transition_seconds if transition_seconds is None
+                   else float(transition_seconds))
+        if style not in ('hard', 'fade', 'crossfade'):
+            raise ValueError('Transición inválida.')
+        if not 0.05 <= seconds <= 1.5:
+            raise ValueError('Transición fuera de rango.')
+        # phase2.validate_timeline's crossfade gate, applied at
+        # pick time instead of failing later at save/export.
+        if style == 'crossfade' and len(self.clips) > 1:
+            if any(c.duration < 2 * seconds for c in self.clips):
+                raise ValueError('Para crossfade cada clip debe durar al menos 2 veces la transición')
+        self.cut_style = style
+        self.transition_seconds = seconds
+
     def trim(self, index, *, start=None, end=None):
         def act():
             clip = self.clips[index]
@@ -205,7 +284,7 @@ class StudioDocument:
             'profile': self.project.get('profile', 'freefire_short'),
             'effects': self.project.get('effects', 'clean'),
             'composition': self.project.get('composition', 'fit'),
-            'cut_style': 'hard', 'transition_seconds': 0.25,
+            'cut_style': self.cut_style, 'transition_seconds': self.transition_seconds,
             'caption_style': self.caption_style,
             'clips': [c.as_dict(i) for i, c in enumerate(self.clips, 1)],
             'layers': deepcopy(self.layers),

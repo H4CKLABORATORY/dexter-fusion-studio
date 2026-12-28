@@ -1,0 +1,120 @@
+"""Tests for fusion-media-info-ycgco-label (offscreen Qt, real projects).
+
+media.probe already kept the video stream's color_space, and the
+media list info line built by StudioWindow.open_project named the
+color space through _color_space_text and _color_space_ictcp_text,
+but the first helper reads the matrix only when it is a BT.2020 one
+and the second only for ICtCp, so both discard the YCgCo matrix
+('smpte2085', the YCgCo color model of SMPTE ST 2085, the one
+lossless and high-bit-depth studio masters and screen-content
+workflows tagged YCgCo carry): a BT.709 source and the same content
+tagged with a YCgCo matrix read byte-identical there (measured
+probe: Matroska twins of the same content differing only in the
+color space tag, with the range, primaries and transfer forced
+equal on both twins -- ffprobe color_space bt709 vs smpte2085
+under the same FFV1 codec -- SAME_MEDIA_YCGCO=True; Matroska
+carries no per-stream bit rate, so no line names one). The line
+must name a YCgCo source as 'YCgCo', after the ICtCp suffix; any
+other source must keep the exact previous line.
+"""
+import os
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from fusion.media import probe
+from fusion.project import create_project
+
+try:
+    from PySide6.QtWidgets import QApplication
+    from fusion.studio_qt import StudioWindow, _color_space_ycgco_text
+except ImportError:
+    QApplication = None
+    StudioWindow = None
+    _color_space_ycgco_text = None
+
+
+@unittest.skipIf(QApplication is None, 'PySide6 not installed')
+@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'),
+                     'FFmpeg required')
+class MediaInfoYcgcoLabelTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _media_line(self, tag, space):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / f'src_{tag}.mkv'
+            subprocess.run(
+                ['ffmpeg', '-hide_banner', '-loglevel', 'error',
+                 '-nostdin', '-y', '-f', 'lavfi',
+                 '-i', 'testsrc2=size=320x180:rate=24',
+                 '-t', '2.0', '-c:v', 'ffv1',
+                 '-pix_fmt', 'yuv420p', '-color_range', 'tv',
+                 '-color_primaries', 'bt709',
+                 '-color_trc', 'bt709', '-colorspace', space,
+                 str(src)],
+                check=True)
+            folder, _ = create_project(root / 'ws', f'P{tag}', str(src),
+                                       profile='freefire_short',
+                                       platform='youtube')
+            win = StudioWindow()
+            try:
+                win.open_project(folder)
+                self.app.processEvents()
+                return win.media_list.item(1).text(), probe(src)
+            finally:
+                win.close()
+
+    def test_bt709_source_keeps_exact_line(self):
+        line, info = self._media_line('plain', 'bt709')
+        self.assertEqual(info['color_space'], 'bt709')
+        self.assertEqual(line,
+                         '◷  320×180 · 2.0s · 24 fps · sin audio · ffv1')
+
+    def test_bt2020nc_source_keeps_exact_line(self):
+        line, info = self._media_line('nc', 'bt2020nc')
+        self.assertEqual(info['color_space'], 'bt2020nc')
+        self.assertEqual(line,
+                         '◷  320×180 · 2.0s · 24 fps · sin audio · ffv1'
+                         ' · BT.2020 NC')
+
+    def test_ictcp_source_keeps_exact_line(self):
+        line, info = self._media_line('ictcp', 'ictcp')
+        self.assertEqual(info['color_space'], 'ictcp')
+        self.assertEqual(line,
+                         '◷  320×180 · 2.0s · 24 fps · sin audio · ffv1'
+                         ' · ICtCp')
+
+    def test_ycgco_source_labels_ycgco(self):
+        line, info = self._media_line('ycgco', 'smpte2085')
+        self.assertEqual(info['color_space'], 'smpte2085')
+        self.assertEqual(line,
+                         '◷  320×180 · 2.0s · 24 fps · sin audio · ffv1'
+                         ' · YCgCo')
+
+    def test_ycgco_line_differs(self):
+        base = self._media_line('plain2', 'bt709')[0]
+        self.assertNotEqual(base, self._media_line('ycgco2', 'smpte2085')[0])
+
+    def test_helper_values(self):
+        self.assertEqual(_color_space_ycgco_text('smpte2085'), 'YCgCo')
+        self.assertEqual(_color_space_ycgco_text(' smpte2085 '), 'YCgCo')
+        self.assertEqual(_color_space_ycgco_text('bt2020nc'), '')
+        self.assertEqual(_color_space_ycgco_text('bt2020c'), '')
+        self.assertEqual(_color_space_ycgco_text('ictcp'), '')
+        self.assertEqual(_color_space_ycgco_text('bt709'), '')
+        self.assertEqual(_color_space_ycgco_text('unknown'), '')
+        self.assertEqual(_color_space_ycgco_text(''), '')
+        self.assertEqual(_color_space_ycgco_text(None), '')
+        self.assertEqual(_color_space_ycgco_text(1), '')
+        self.assertEqual(_color_space_ycgco_text(True), '')
+
+
+if __name__ == '__main__':
+    unittest.main()
